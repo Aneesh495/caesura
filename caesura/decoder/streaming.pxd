@@ -2,7 +2,7 @@
 from caesura.unicode.utf8 import ByteFallback
 
 cdef class IncrementalDecoder:
-    cdef bytearray _buffer
+    cdef object _decoder
     cdef object _bf
 
     cpdef str decode_step(self, str token_piece)
