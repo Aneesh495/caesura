@@ -61,3 +61,25 @@ def test_incremental_decoder_ascii():
     assert stream_dec.decode_bytes_step(b"hello ") == "hello "
     assert stream_dec.decode_bytes_step(b"world") == "world"
     assert stream_dec.flush() == ""
+
+
+def test_streaming_only_buffers_possible_utf8_prefixes():
+    stream_dec = IncrementalDecoder()
+    # C0 cannot start valid UTF-8, even if more bytes arrive later.
+    assert stream_dec.decode_bytes_step(b"x\xc0") == "x\ufffd"
+    assert stream_dec.buffer_len == 0
+    # A genuinely incomplete character is held until flush, which resets it.
+    assert stream_dec.decode_bytes_step(b"\xe2\x82") == ""
+    assert stream_dec.buffer_len == 2
+    assert stream_dec.flush() == "\ufffd"
+    assert stream_dec.flush() == ""
+    assert stream_dec.decode_bytes_step(b"again") == "again"
+
+
+def test_streaming_replaces_bad_bytes_without_hiding_the_next_prefix():
+    stream_dec = IncrementalDecoder()
+    # A UTF-8 surrogate prefix is already invalid, but the following E2
+    # byte could still begin a valid character in the next chunk.
+    assert stream_dec.decode_bytes_step(b"\xed\xa0\xe2") == "\ufffd\ufffd"
+    assert stream_dec.buffer_len == 1
+    assert stream_dec.decode_bytes_step(b"\x82\xac") == "\u20ac"
