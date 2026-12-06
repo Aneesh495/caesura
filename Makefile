@@ -31,7 +31,7 @@ train-demo: build
 clean:
 	rm -rf build dist *.egg-info .pytest_cache .coverage htmlcov
 	find caesura -name "*.cpython-*.so" -delete
-	find caesura -name "*.c" ! -name "arena.c" ! -name "murmur3.c" ! -name "robin_hood.c" ! -name "simd_utf8.c" -delete
+	find caesura -type f -name "*.pyx" -exec sh -c 'for src do rm -f -- "$${src%.pyx}.c"; done' sh {} +
 	find . -type d -name "__pycache__" -exec rm -rf {} +
 
 help:
