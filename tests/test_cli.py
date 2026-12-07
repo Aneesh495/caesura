@@ -40,6 +40,12 @@ def test_cli_decode_default():
     assert "hello" in result.output
 
 
+def test_cli_decode_reports_invalid_token_id():
+    result = CliRunner().invoke(cli, ["decode", "1,nope"])
+    assert result.exit_code == 2
+    assert "expected comma-separated integer token IDs" in result.output
+
+
 def test_cli_verify():
     runner = CliRunner()
     result = runner.invoke(cli, ["verify"])
