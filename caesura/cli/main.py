@@ -67,7 +67,12 @@ def encode(text, model_path):
 @click.option("--model-path", "-m", default=None, help="Path to .caesura model file")
 def decode(ids_str, model_path):
     """Decode comma-separated token IDs back into string."""
-    ids = [int(x.strip()) for x in ids_str.split(",") if x.strip()]
+    try:
+        ids = [int(x.strip()) for x in ids_str.split(",") if x.strip()]
+    except ValueError as exc:
+        raise click.BadParameter(
+            "expected comma-separated integer token IDs", param_hint="ids_str"
+        ) from exc
     if model_path:
         serializer = BinarySerializer()
         tok = serializer.load(model_path)
