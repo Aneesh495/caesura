@@ -121,8 +121,9 @@ def inspect(model_path):
         loader = TiktokenLoader()
         tok = loader.load_tiktoken(model_path)
     else:
-        console.print("[red]Unrecognized model format[/red]")
-        return
+        raise click.BadParameter(
+            "expected a .caesura, .json, or .tiktoken model", param_hint="model_path"
+        )
 
     table = Table(title="Model Metadata")
     table.add_column("Attribute", style="cyan")
