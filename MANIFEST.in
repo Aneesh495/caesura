@@ -1,0 +1,3 @@
+recursive-include caesura *.pyx *.pxd
+recursive-include caesura/native *.h
+include models/gpt2_reference.caesura models/bert_reference.json models/cl100k_sample.tiktoken
