@@ -49,6 +49,14 @@ def test_cli_decode_preserves_literal_bracket_markup():
     assert decoded in result.output
 
 
+def test_cli_decode_default_restores_utf8_and_spaces():
+    text = "café au lait ☕"
+    ids = ",".join(str(byte) for byte in text.encode("utf-8"))
+    result = CliRunner().invoke(cli, ["decode", ids])
+    assert result.exit_code == 0
+    assert text in result.output
+
+
 def test_cli_decode_reports_invalid_token_id():
     result = CliRunner().invoke(cli, ["decode", "1,nope"])
     assert result.exit_code == 2
