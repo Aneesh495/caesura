@@ -85,7 +85,7 @@ def decode(ids_str, model_path):
         tok = Tokenizer(model=model)
 
     decoded = tok.decode(ids)
-    console.print(Panel(decoded, title="Decoded Text", border_style="green"))
+    console.print(Panel(Text(decoded), title="Decoded Text", border_style="green"))
 
 
 @cli.command()

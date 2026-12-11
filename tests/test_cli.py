@@ -41,6 +41,14 @@ def test_cli_decode_default():
     assert "hello" in result.output
 
 
+def test_cli_decode_preserves_literal_bracket_markup():
+    decoded = "[bold]hi[/bold]"
+    ids = ",".join(str(b) for b in decoded.encode("ascii"))
+    result = CliRunner().invoke(cli, ["decode", ids])
+    assert result.exit_code == 0
+    assert decoded in result.output
+
+
 def test_cli_decode_reports_invalid_token_id():
     result = CliRunner().invoke(cli, ["decode", "1,nope"])
     assert result.exit_code == 2
