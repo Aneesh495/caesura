@@ -2,6 +2,7 @@
 Tests for Caesura CLI interface.
 """
 
+import importlib
 import os
 import tempfile
 import pytest
@@ -47,11 +48,24 @@ def test_cli_decode_reports_invalid_token_id():
 
 
 def test_cli_verify():
-    runner = CliRunner()
-    result = runner.invoke(cli, ["verify"])
+    result = CliRunner().invoke(cli, ["verify"])
     assert result.exit_code == 0
     assert "Component Health Check" in result.output
-    assert "zero defects" in result.output
+    assert "4 smoke checks passed" in result.output
+
+
+def test_cli_verify_reports_failed_streaming_probe(monkeypatch):
+    class WrongDecoder:
+        def decode_bytes_step(self, chunk):
+            return "incorrect"
+
+    command_module = importlib.import_module("caesura.cli.main")
+    monkeypatch.setattr(command_module, "IncrementalDecoder", WrongDecoder, raising=False)
+    result = CliRunner().invoke(cli, ["verify"])
+    assert result.exit_code == 1
+    assert "Incremental UTF-8" in result.output
+    assert "FAIL" in result.output
+    assert "1 smoke check(s) failed" in result.output
 
 
 def test_cli_benchmark():
