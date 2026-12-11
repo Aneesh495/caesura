@@ -120,7 +120,7 @@ print("Decoded:      ", decoded)
 Caesura includes a rich terminal interface for inspection, encoding, decoding, and verification:
 
 ```bash
-# Verify system integrity across all subsystems
+# Run four smoke checks against the installed tokenizer
 caesura verify
 
 # Run micro-benchmarks
