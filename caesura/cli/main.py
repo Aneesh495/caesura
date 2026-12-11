@@ -12,7 +12,7 @@ from rich.table import Table
 from rich.panel import Panel
 from rich.text import Text
 
-from caesura.decoder import IncrementalDecoder
+from caesura.decoder import ByteLevelDecoder, IncrementalDecoder
 from caesura.vocab.vocab import create_byte_vocab, Vocabulary
 from caesura.models.bpe import BpeModel
 from caesura.trainers.bpe_trainer import BpeTrainer
@@ -82,7 +82,7 @@ def decode(ids_str, model_path):
     else:
         vocab = create_byte_vocab()
         model = BpeModel(vocab=vocab)
-        tok = Tokenizer(model=model)
+        tok = Tokenizer(model=model, decoder=ByteLevelDecoder())
 
     decoded = tok.decode(ids)
     console.print(Panel(Text(decoded), title="Decoded Text", border_style="green"))
