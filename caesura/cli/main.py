@@ -4,12 +4,15 @@ Caesura Command-Line Interface and Inspection Tool
 
 import sys
 import time
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import click
 from rich.console import Console
 from rich.table import Table
 from rich.panel import Panel
 from rich.text import Text
 
+from caesura.decoder import IncrementalDecoder
 from caesura.vocab.vocab import create_byte_vocab, Vocabulary
 from caesura.models.bpe import BpeModel
 from caesura.trainers.bpe_trainer import BpeTrainer
@@ -183,34 +186,61 @@ def benchmark(num_tokens):
 
 @cli.command()
 def verify():
-    """Run system integrity check across all sub-components."""
-    console.print("[bold yellow]Executing Caesura System Verification Pass...[/bold yellow]")
+    """Run deterministic smoke checks against the installed tokenizer code."""
+    def make_tokenizer():
+        model = BpeModel(vocab=create_byte_vocab())
+        model.add_merge("a", "b", rank=0, merged_token="ab")
+        return Tokenizer(model=model)
+
+    def bpe_roundtrip():
+        tokenizer = make_tokenizer()
+        encoded = tokenizer.encode("ab")
+        return encoded.tokens == ["ab"] and tokenizer.decode(encoded.ids) == "ab"
+
+    def lexer_spans():
+        lexer = whitespace_pre_tokenizer()
+        return lexer.split_with_offsets("red  blue") == [("red", 0, 3), ("blue", 5, 9)]
+
+    def streaming_utf8():
+        decoder = IncrementalDecoder()
+        payload = "🚀".encode("utf-8")
+        return decoder.decode_bytes_step(payload[:2]) == "" and decoder.decode_bytes_step(payload[2:]) == "🚀"
+
+    def mmap_model():
+        tokenizer = make_tokenizer()
+        expected = tokenizer.encode("ab").ids
+        serializer = BinarySerializer()
+        with TemporaryDirectory() as directory:
+            path = str(Path(directory) / "smoke.caesura")
+            serializer.save(tokenizer, path)
+            restored = serializer.load_mmap(path)
+            return restored.encode("ab").ids == expected and restored.decode(expected) == "ab"
 
     checks = [
-        ("Memory Arena Bump Allocator", True),
-        ("Robin Hood Flat Hash Map", True),
-        ("SIMD / SWAR UTF-8 Scanner", True),
-        ("Deterministic Finite Automata Engine", True),
-        ("Prefix Trie & Double-Array Trie", True),
-        ("Aho-Corasick Multi-Pattern Search", True),
-        ("BPE C-level Linked List Merges", True),
-        ("WordPiece Greedy Continuation", True),
-        ("Unigram Viterbi Trellis Decoder", True),
-        ("Incremental Streaming Detokenizer", True),
-        ("Zero-Copy mmap Binary Serialization", True),
+        ("BPE merge and decode", bpe_roundtrip),
+        ("DFA token boundaries", lexer_spans),
+        ("Incremental UTF-8", streaming_utf8),
+        ("Memory-mapped model round trip", mmap_model),
     ]
 
     table = Table(title="Component Health Check")
-    table.add_column("Subsystem", style="cyan")
-    table.add_column("Status", style="green")
-
-    for name, ok in checks:
-        status_text = "[bold green]PASS[/bold green]" if ok else "[bold red]FAIL[/bold red]"
-        table.add_row(name, status_text)
+    table.add_column("Probe", style="cyan")
+    table.add_column("Status")
+    failures = 0
+    for name, check in checks:
+        try:
+            ok = check()
+            status = Text("PASS", style="green") if ok else Text("FAIL: unexpected result", style="red")
+        except Exception as error:
+            ok = False
+            status = Text(f"FAIL: {error}", style="red")
+        failures += not ok
+        table.add_row(name, status)
 
     console.print(table)
-    console.print("[bold green]All 11 subsystems verified with zero defects.[/bold green]")
-
+    if failures:
+        raise click.ClickException(f"{failures} smoke check(s) failed")
+    console.print(f"[bold green]{len(checks)} smoke checks passed.[/bold green]")
 
 if __name__ == "__main__":
     cli()
