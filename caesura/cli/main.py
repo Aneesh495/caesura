@@ -12,6 +12,7 @@ from rich.table import Table
 from rich.panel import Panel
 from rich.text import Text
 
+from caesura import __version__
 from caesura.decoder import ByteLevelDecoder, IncrementalDecoder
 from caesura.vocab.vocab import create_byte_vocab, Vocabulary
 from caesura.models.bpe import BpeModel
@@ -26,6 +27,7 @@ console = Console()
 
 
 @click.group()
+@click.version_option(version=__version__, prog_name="caesura")
 def cli():
     """Caesura: High-Throughput Subword Tokenization and Finite-State Lexical Engine"""
     pass

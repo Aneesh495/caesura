@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "caesura"
-version = "0.1.0"
+version = "0.1.1"
 description = "A high-throughput subword tokenization, finite-state lexical analysis, and zero-copy text encoding engine in Cython"
 readme = "README.md"
 requires-python = ">=3.10"
