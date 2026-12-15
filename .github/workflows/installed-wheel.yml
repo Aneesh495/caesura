@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   installed-wheel:
-    uses: Aneesh495/.github/.github/workflows/python-wheel-smoke.yml@1e17be00f11873764b8091bc8187d7f7dd712f29
+    uses: Aneesh495/.github/.github/workflows/python-wheel-smoke.yml@4ba074376e3361a8cf8476843d74171e4a4c1d6e
     with:
       python-version: '3.12'
       import-module: caesura.pipeline.tokenizer
