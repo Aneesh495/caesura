@@ -57,7 +57,7 @@ from caesura.io.format import BinarySerializer
 from caesura.io.tiktoken_io import TiktokenLoader
 from caesura.io.huggingface_io import load_huggingface_json, save_huggingface_json
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "MemoryArena",

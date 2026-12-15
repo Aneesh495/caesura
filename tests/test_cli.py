@@ -7,6 +7,7 @@ import os
 import tempfile
 import pytest
 from click.testing import CliRunner
+from caesura import __version__
 from caesura.cli.main import cli
 from caesura.vocab.vocab import create_byte_vocab
 from caesura.models.bpe import BpeModel
@@ -24,6 +25,12 @@ def test_cli_help():
     assert "train" in result.output
     assert "benchmark" in result.output
     assert "verify" in result.output
+
+
+def test_cli_reports_build_version():
+    result = CliRunner().invoke(cli, ["--version"])
+    assert result.exit_code == 0, result.output
+    assert result.output == f"caesura, version {__version__}\n"
 
 
 def test_cli_encode_default():
