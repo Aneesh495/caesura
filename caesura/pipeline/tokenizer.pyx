@@ -143,8 +143,11 @@ cdef class Tokenizer:
             else:
                 pieces.append("")
 
+        if self._decoder is not None and hasattr(self._decoder, "decode_tokens"):
+            return self._decoder.decode_tokens([piece for piece in pieces if piece])
+
         cdef str raw_concat = "".join(pieces)
-        # If decoder is configured, pass through decoder
+        # Legacy custom decoders still receive concatenated text.
         if self._decoder is not None and hasattr(self._decoder, "decode"):
             return self._decoder.decode(raw_concat)
 

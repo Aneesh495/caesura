@@ -2,6 +2,7 @@
 
 cdef class Decoder:
     cpdef str decode(self, str text)
+    cpdef str decode_tokens(self, list tokens)
 
 cdef class ByteLevelDecoder(Decoder):
     cdef object _bf
@@ -13,6 +14,7 @@ cdef class WordPieceDecoder(Decoder):
     cdef bint _cleanup_spaces
 
     cpdef str decode(self, str text)
+    cpdef str decode_tokens(self, list tokens)
 
 cdef class MetaspaceDecoder(Decoder):
     cdef str _replacement
@@ -24,3 +26,4 @@ cdef class SequenceDecoder(Decoder):
     cdef list _decoders
 
     cpdef str decode(self, str text)
+    cpdef str decode_tokens(self, list tokens)

@@ -87,3 +87,15 @@ def test_master_tokenizer_end_to_end():
     decoded_with_spec = tok.decode(encoding.ids, skip_special_tokens=False)
     assert "<|start|>" in decoded_with_spec
     assert "<|end|>" in decoded_with_spec
+
+
+def test_wordpiece_decode_preserves_token_boundaries():
+    from caesura.decoder import SequenceDecoder, WordPieceDecoder
+    vocab = Vocabulary()
+    tokens = ["C##", "play", "##er", "again", "!"]
+    ids = [vocab.add_token(token) for token in tokens]
+    model = BpeModel(vocab=vocab)
+    decoder = WordPieceDecoder()
+    for decorated in (decoder, SequenceDecoder([decoder])):
+        tokenizer = Tokenizer(model=model, decoder=decorated)
+        assert tokenizer.decode(ids) == "C## player again!"

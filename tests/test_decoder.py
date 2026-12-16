@@ -83,3 +83,10 @@ def test_streaming_replaces_bad_bytes_without_hiding_the_next_prefix():
     assert stream_dec.decode_bytes_step(b"\xed\xa0\xe2") == "\ufffd\ufffd"
     assert stream_dec.buffer_len == 1
     assert stream_dec.decode_bytes_step(b"\x82\xac") == "\u20ac"
+
+
+def test_wordpiece_preserves_literal_prefix_inside_a_token():
+    decoder = WordPieceDecoder()
+    assert decoder.decode("C## play ##er") == "C## player"
+    assert decoder.decode("word ####tag") == "word##tag"
+    assert WordPieceDecoder(prefix="").decode("two words") == "two words"
