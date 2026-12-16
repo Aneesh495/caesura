@@ -11,6 +11,10 @@ cdef class Decoder:
     cpdef str decode(self, str text):
         return text
 
+    cpdef str decode_tokens(self, list tokens):
+        """Decode token pieces; byte-style decoders concatenate unchanged."""
+        return self.decode("".join(tokens))
+
     def __call__(self, str text) -> str:
         return self.decode(text)
 
@@ -43,8 +47,20 @@ cdef class WordPieceDecoder(Decoder):
         if not text:
             return ""
 
-        # Remove prefix
-        cdef str cleaned = text.replace(" " + self._prefix, "").replace(self._prefix, "")
+        return self.decode_tokens(text.split(" "))
+
+    cpdef str decode_tokens(self, list tokens):
+        cdef list output = []
+        cdef str token
+        cdef Py_ssize_t prefix_len = len(self._prefix)
+        for token in tokens:
+            if prefix_len and token.startswith(self._prefix):
+                output.append(token[prefix_len:])
+            else:
+                if output:
+                    output.append(" ")
+                output.append(token)
+        cdef str cleaned = "".join(output)
         if self._cleanup_spaces:
             # Clean spaces before punctuation
             cleaned = cleaned.replace(" .", ".").replace(" ,", ",").replace(" !", "!").replace(" ?", "?")
@@ -81,4 +97,15 @@ cdef class SequenceDecoder(Decoder):
         cdef str current = text
         for dec in self._decoders:
             current = dec.decode(current)
+        return current
+
+    cpdef str decode_tokens(self, list tokens):
+        cdef Decoder decoder
+        cdef str current
+        if not self._decoders:
+            return "".join(tokens)
+        decoder = self._decoders[0]
+        current = decoder.decode_tokens(tokens)
+        for decoder in self._decoders[1:]:
+            current = decoder.decode(current)
         return current
