@@ -51,6 +51,7 @@ cdef class Tokenizer:
 
         cdef list pre_chunks
         cdef str pc
+        cdef size_t chunk_start, chunk_end
         cdef list piece_ids
         cdef uint32_t pid
         cdef object tok_str
@@ -73,12 +74,12 @@ cdef class Tokenizer:
 
                 # Step 3: Pre-tokenization
                 if self._pre_tokenizer is not None:
-                    pre_chunks = self._pre_tokenizer.split(chunk)
+                    pre_chunks = self._pre_tokenizer.split_with_offsets(chunk)
                 else:
-                    pre_chunks = [chunk]
+                    pre_chunks = [(chunk, 0, len(chunk))]
 
                 # Step 4: Subword model encoding
-                for pc in pre_chunks:
+                for pc, chunk_start, chunk_end in pre_chunks:
                     if hasattr(self._model, "encode"):
                         piece_ids = self._model.encode(pc)
                     elif hasattr(self._model, "encode_word"):
@@ -90,10 +91,11 @@ cdef class Tokenizer:
                         all_ids.append(pid)
                         tok_str = self._model.vocab.get_token(pid) if hasattr(self._model, "vocab") else str(pid)
                         all_tokens.append(tok_str if tok_str is not None else str(pid))
-                        all_offsets.append((global_char_offset, global_char_offset + len(pc)))
+                        all_offsets.append((global_char_offset + chunk_start, global_char_offset + chunk_end))
                         all_special_mask.append(0)
 
-                    global_char_offset += len(pc)
+                # Advance through the source segment, including text the pre-tokenizer omitted.
+                global_char_offset += len(content)
 
         return Encoding(
             ids=all_ids,
