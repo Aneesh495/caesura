@@ -99,3 +99,18 @@ def test_wordpiece_decode_preserves_token_boundaries():
     for decorated in (decoder, SequenceDecoder([decoder])):
         tokenizer = Tokenizer(model=model, decoder=decorated)
         assert tokenizer.decode(ids) == "C## player again!"
+
+
+def test_character_offsets_preserve_skipped_separators_and_special_tokens():
+    special = SpecialTokenRegistry()
+    special.register("<END>", 500, role="eos")
+    tokenizer = Tokenizer(
+        model=BpeModel(vocab=create_byte_vocab()),
+        pre_tokenizer=whitespace_pre_tokenizer(),
+        special_tokens=special,
+    )
+    text = "  a\t é <END>\n b "
+    encoding = tokenizer.encode(text)
+    assert encoding.ids == [97, 195, 169, 500, 98]
+    assert [text[start:end] for start, end in encoding.offsets] == ["a", "é", "é", "<END>", "b"]
+    assert encoding.special_tokens_mask == [0, 0, 0, 1, 0]
