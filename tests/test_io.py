@@ -2,6 +2,7 @@
 Tests for Binary Serialization, mmap, Tiktoken, and Hugging Face I/O
 """
 
+import json
 import tempfile
 import pytest
 from caesura.vocab import Vocabulary, create_byte_vocab, SpecialTokenRegistry
@@ -64,6 +65,20 @@ def test_huggingface_json_roundtrip():
     assert len(loaded.model.vocab) == 5
     assert loaded.model.vocab["hello"] == 3
     assert loaded.model.vocab["world"] == 4
+
+
+@pytest.mark.parametrize("merge", ["a b", ["a", "b"]])
+def test_huggingface_bpe_loads_legacy_and_array_merges(tmp_path, merge):
+    vocab = create_byte_vocab()
+    merged_id = vocab.add_token("ab")
+    path = tmp_path / "tokenizer.json"
+    path.write_text(json.dumps({
+        "model": {"type": "BPE", "vocab": vocab.to_dict(), "merges": [merge]},
+    }), encoding="utf-8")
+
+    model = load_huggingface_json(str(path)).model
+    assert model.encode("ab") == [merged_id]
+    assert model.num_merges == 1
 
 
 def test_tiktoken_roundtrip():

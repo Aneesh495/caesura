@@ -39,8 +39,9 @@ def load_huggingface_json(file_path: str) -> Tokenizer:
         model = BpeModel(vocab=vocab)
         merges = model_data.get("merges", [])
         for rank, merge_line in enumerate(merges):
-            parts = merge_line.split()
-            if len(parts) == 2:
+            # Tokenizers JSON can encode a merge as a legacy string or a pair.
+            parts = merge_line.split() if isinstance(merge_line, str) else merge_line
+            if isinstance(parts, list) and len(parts) == 2 and all(isinstance(part, str) for part in parts):
                 p1, p2 = parts
                 model.add_merge(p1, p2, rank=rank)
     elif model_type == "WordPiece":
