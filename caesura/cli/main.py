@@ -24,6 +24,7 @@ from caesura.io.huggingface_io import load_huggingface_json, save_huggingface_js
 from caesura.regex.compiler import whitespace_pre_tokenizer
 
 console = Console()
+INPUT_FILE = click.Path(exists=True, dir_okay=False)
 
 
 @click.group()
@@ -35,7 +36,7 @@ def cli():
 
 @cli.command()
 @click.argument("text")
-@click.option("--model-path", "-m", default=None, help="Path to .caesura model file")
+@click.option("--model-path", "-m", default=None, type=INPUT_FILE, help="Path to .caesura model file")
 def encode(text, model_path):
     """Encode text string into subword tokens and print boundaries."""
     if model_path:
@@ -69,7 +70,7 @@ def encode(text, model_path):
 
 @cli.command()
 @click.argument("ids_str")
-@click.option("--model-path", "-m", default=None, help="Path to .caesura model file")
+@click.option("--model-path", "-m", default=None, type=INPUT_FILE, help="Path to .caesura model file")
 def decode(ids_str, model_path):
     """Decode comma-separated token IDs back into string."""
     try:
@@ -91,7 +92,7 @@ def decode(ids_str, model_path):
 
 
 @cli.command()
-@click.argument("corpus_path", type=click.Path(exists=True))
+@click.argument("corpus_path", type=INPUT_FILE)
 @click.option("--output", "-o", default="model.caesura", help="Output path for trained model")
 @click.option("--vocab-size", "-v", default=1000, help="Target vocabulary size")
 @click.option("--min-freq", "-f", default=2, help="Minimum merge frequency")
@@ -114,7 +115,7 @@ def train(corpus_path, output, vocab_size, min_freq):
 
 
 @cli.command()
-@click.argument("model_path", type=click.Path(exists=True))
+@click.argument("model_path", type=INPUT_FILE)
 def inspect(model_path):
     """Inspect model metadata and header attributes."""
     if model_path.endswith(".caesura"):
