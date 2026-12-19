@@ -144,7 +144,8 @@ def inspect(model_path):
 
 
 @cli.command()
-@click.option("--num-tokens", "-n", default=100000, help="Number of synthetic tokens to benchmark")
+@click.option("--num-tokens", "-n", default=100000, type=click.IntRange(min=1),
+              help="Number of synthetic tokens to benchmark")
 def benchmark(num_tokens):
     """Run throughput benchmark across encoding and decoding routines."""
     console.print(f"[bold cyan]Benchmarking Caesura subword engine with {num_tokens} tokens...[/bold cyan]")
@@ -171,8 +172,10 @@ def benchmark(num_tokens):
     t1 = time.perf_counter()
 
     elapsed = t1 - t0
+    if elapsed <= 0:
+        raise click.ClickException("Benchmark timer did not advance; try a larger workload")
     total_tokens_processed = len(enc) * repeats
-    throughput = total_tokens_processed / max(elapsed, 1e-6)
+    throughput = total_tokens_processed / elapsed
 
     table = Table(title="Throughput Benchmark Results")
     table.add_column("Metric", style="cyan")

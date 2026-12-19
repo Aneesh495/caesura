@@ -122,3 +122,20 @@ def test_cli_train_and_inspect():
         enc_res = runner.invoke(cli, ["encode", "apple banana", "-m", model_path])
         assert enc_res.exit_code == 0
         assert "Encoded Tokens" in enc_res.output
+
+
+@pytest.mark.parametrize("count", ["0", "-10"])
+def test_cli_benchmark_rejects_nonpositive_workload(count):
+    result = CliRunner().invoke(cli, ["benchmark", "-n", count])
+    assert result.exit_code == 2, result.output
+    assert "Invalid value for" in result.output
+    assert "Throughput Benchmark Results" not in result.output
+
+
+def test_cli_benchmark_explains_when_the_timer_does_not_advance(monkeypatch):
+    command_module = importlib.import_module("caesura.cli.main")
+    monkeypatch.setattr(command_module, "time", type("Clock", (), {"perf_counter": staticmethod(lambda: 10.0)}))
+    result = CliRunner().invoke(cli, ["benchmark", "-n", "1000"])
+    assert result.exit_code == 1, result.output
+    assert "Benchmark timer did not advance" in result.output
+    assert not isinstance(result.exception, ZeroDivisionError)
