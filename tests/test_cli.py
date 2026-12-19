@@ -99,6 +99,24 @@ def test_cli_benchmark():
     assert "Tokens / Second" in result.output
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["train"],
+        ["inspect"],
+        ["encode", "hello", "--model-path"],
+        ["decode", "104", "--model-path"],
+    ],
+)
+def test_cli_file_inputs_reject_directories(args, tmp_path):
+    directory = tmp_path / "input.caesura"
+    directory.mkdir()
+    result = CliRunner().invoke(cli, [*args, str(directory)])
+    assert result.exit_code == 2, result.output
+    assert "is a directory" in result.output
+    assert "Traceback" not in result.output
+
+
 def test_cli_train_and_inspect():
     runner = CliRunner()
     with tempfile.TemporaryDirectory() as tmpdir:
