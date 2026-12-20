@@ -85,6 +85,25 @@ def load_huggingface_json(file_path: str) -> Tokenizer:
     )
 
 
+def _export_bpe_merges(model: BpeModel) -> list:
+    # Retain the effective rule when a pair was registered more than once.
+    effective = {(left, right): (rank, merged) for left, right, rank, merged in model.merges}
+    ranked = sorted((rank, left, right, merged)
+                    for (left, right), (rank, merged) in effective.items()
+                    if rank < 0xFFFFFFFF)  # The encoder never selects its sentinel rank.
+    result = []
+    previous_rank = None
+    for rank, left, right, merged in ranked:
+        if rank == previous_rank:
+            raise ValueError("Cannot export tied BPE merge ranks to Hugging Face JSON")
+        first, second = model.vocab.get_token(left), model.vocab.get_token(right)
+        if first + second != model.vocab.get_token(merged):
+            raise ValueError("Cannot export a non-concatenating BPE merge to Hugging Face JSON")
+        result.append([first, second])
+        previous_rank = rank
+    return result
+
+
 def save_huggingface_json(tokenizer: Tokenizer, file_path: str):
     """Export a Tokenizer to Hugging Face tokenizer.json format."""
     vocab_dict = tokenizer.model.vocab.to_dict() if hasattr(tokenizer.model, "vocab") else {}
@@ -108,7 +127,7 @@ def save_huggingface_json(tokenizer: Tokenizer, file_path: str):
         "model": {
             "type": model_type,
             "vocab": vocab_dict,
-            "merges": [],
+            "merges": _export_bpe_merges(tokenizer.model) if isinstance(tokenizer.model, BpeModel) else [],
         },
         "decoder": None,
     }

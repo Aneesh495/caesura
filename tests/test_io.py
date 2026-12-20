@@ -81,6 +81,56 @@ def test_huggingface_bpe_loads_legacy_and_array_merges(tmp_path, merge):
     assert model.num_merges == 1
 
 
+def test_huggingface_bpe_export_roundtrips_rank_order(tmp_path):
+    model = BpeModel(vocab=create_byte_vocab())
+    model.add_merge("a", "b", rank=17)
+    model.add_merge("b", "c", rank=3)
+    model.add_merge("a", "bc", rank=24)
+    tok = Tokenizer(model=model)
+    path = tmp_path / "ranked.json"
+
+    save_huggingface_json(tok, str(path))
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    assert payload["model"]["merges"] == [["b", "c"], ["a", "b"], ["a", "bc"]]
+    loaded = load_huggingface_json(str(path))
+    for content in ("abc", "ab", "bc", "f"):
+        assert loaded.model.encode(content) == model.encode(content)
+    assert loaded.model.encode("abc") == [model.vocab["abc"]]
+
+
+def test_huggingface_bpe_export_rejects_custom_merge_outputs(tmp_path):
+    model = BpeModel(vocab=create_byte_vocab())
+    model.add_merge("a", "b", rank=0, merged_token="custom")
+    path = tmp_path / "tokenizer.json"
+    path.write_text("existing export", encoding="utf-8")
+    with pytest.raises(ValueError, match="non-concatenating BPE merge"):
+        save_huggingface_json(Tokenizer(model=model), str(path))
+    assert path.read_text(encoding="utf-8") == "existing export"
+
+
+def test_huggingface_bpe_export_uses_effective_pairs(tmp_path):
+    model = BpeModel(vocab=create_byte_vocab())
+    model.add_merge("a", "b", rank=2)
+    model.add_merge("b", "c", rank=5)
+    model.add_merge("a", "b", rank=9)
+    model.add_merge("c", "d", rank=0xFFFFFFFF)
+    path = tmp_path / "tokenizer.json"
+    save_huggingface_json(Tokenizer(model=model), str(path))
+    assert json.loads(path.read_text(encoding="utf-8"))["model"]["merges"] == [
+        ["b", "c"], ["a", "b"],
+    ]
+    loaded = load_huggingface_json(str(path))
+    assert loaded.model.encode("abcd") == model.encode("abcd")
+
+
+def test_huggingface_bpe_export_rejects_tied_ranks(tmp_path):
+    model = BpeModel(vocab=create_byte_vocab())
+    model.add_merge("b", "c", rank=1)
+    model.add_merge("a", "b", rank=1)
+    with pytest.raises(ValueError, match="tied BPE merge ranks"):
+        save_huggingface_json(Tokenizer(model=model), str(tmp_path / "tokenizer.json"))
+
+
 def test_tiktoken_roundtrip():
     vocab = create_byte_vocab()
     bpe = BpeModel(vocab=vocab)
