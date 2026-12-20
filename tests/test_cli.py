@@ -70,6 +70,14 @@ def test_cli_decode_reports_invalid_token_id():
     assert "expected comma-separated integer token IDs" in result.output
 
 
+@pytest.mark.parametrize("token", ["-1", "4294967296"])
+def test_cli_decode_rejects_ids_outside_uint32(token):
+    result = CliRunner().invoke(cli, ["decode", f"104,{token}"])
+    assert result.exit_code == 2, result.output
+    assert "token IDs must be between 0 and 4294967295" in result.output
+    assert "Traceback" not in result.output
+
+
 def test_cli_verify():
     result = CliRunner().invoke(cli, ["verify"])
     assert result.exit_code == 0

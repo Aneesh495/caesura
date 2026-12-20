@@ -79,6 +79,10 @@ def decode(ids_str, model_path):
         raise click.BadParameter(
             "expected comma-separated integer token IDs", param_hint="ids_str"
         ) from exc
+    if any(not 0 <= token_id <= 0xFFFFFFFF for token_id in ids):
+        raise click.BadParameter(
+            "token IDs must be between 0 and 4294967295", param_hint="ids_str"
+        )
     if model_path:
         serializer = BinarySerializer()
         tok = serializer.load(model_path)
