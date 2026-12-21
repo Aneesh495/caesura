@@ -98,8 +98,10 @@ def decode(ids_str, model_path):
 @cli.command()
 @click.argument("corpus_path", type=INPUT_FILE)
 @click.option("--output", "-o", default="model.caesura", help="Output path for trained model")
-@click.option("--vocab-size", "-v", default=1000, help="Target vocabulary size")
-@click.option("--min-freq", "-f", default=2, help="Minimum merge frequency")
+@click.option("--vocab-size", "-v", default=1000, type=click.IntRange(min=256, max=sys.maxsize),
+              help="Target vocabulary size, including the 256 byte tokens")
+@click.option("--min-freq", "-f", default=2, type=click.IntRange(min=1, max=sys.maxsize),
+              help="Minimum merge frequency")
 def train(corpus_path, output, vocab_size, min_freq):
     """Train a Byte-Pair Encoding model on corpus text files."""
     console.print(f"[bold cyan]Training BPE model from {corpus_path}...[/bold cyan]")
