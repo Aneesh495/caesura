@@ -165,3 +165,27 @@ def test_cli_benchmark_explains_when_the_timer_does_not_advance(monkeypatch):
     assert result.exit_code == 1, result.output
     assert "Benchmark timer did not advance" in result.output
     assert not isinstance(result.exception, ZeroDivisionError)
+
+
+@pytest.mark.parametrize(
+    "option,value",
+    [("--vocab-size", "255"), ("--vocab-size", str(10**30)),
+     ("--min-freq", "0"), ("--min-freq", "-1")],
+)
+def test_cli_train_rejects_invalid_sizes_without_touching_the_model(tmp_path, option, value, monkeypatch):
+    from unittest.mock import Mock
+
+    trainer = Mock()
+    command_module = importlib.import_module("caesura.cli.main")
+    monkeypatch.setattr(command_module, "BpeTrainer", trainer)
+    corpus = tmp_path / "corpus.txt"
+    corpus.write_text("apple apple", encoding="utf-8")
+    output = tmp_path / "saved.caesura"
+    output.write_bytes(b"saved model")
+    result = CliRunner().invoke(cli, ["train", str(corpus), "-o", str(output), option, value])
+    assert result.exit_code == 2, result.output
+    assert "Invalid value for" in result.output
+    assert option in result.output
+    assert "Training BPE" not in result.output
+    trainer.assert_not_called()
+    assert output.read_bytes() == b"saved model"
