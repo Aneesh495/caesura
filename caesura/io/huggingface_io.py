@@ -32,26 +32,30 @@ def load_huggingface_json(file_path: str) -> Tokenizer:
 
     model_data = data.get("model", {})
     model_type = model_data.get("type", "BPE")
+    if model_type not in ("BPE", "WordPiece", "Unigram"):
+        raise ValueError(f"unsupported tokenizer model: {model_type!r}")
     vocab_dict = model_data.get("vocab", {})
     vocab = Vocabulary.from_dict(vocab_dict)
 
     if model_type == "BPE":
         model = BpeModel(vocab=vocab)
         merges = model_data.get("merges", [])
+        if not isinstance(merges, list):
+            raise ValueError("invalid BPE merges: expected a list")
         for rank, merge_line in enumerate(merges):
             # Tokenizers JSON can encode a merge as a legacy string or a pair.
             parts = merge_line.split() if isinstance(merge_line, str) else merge_line
-            if isinstance(parts, list) and len(parts) == 2 and all(isinstance(part, str) for part in parts):
-                p1, p2 = parts
-                model.add_merge(p1, p2, rank=rank)
+            if not (isinstance(parts, list) and len(parts) == 2
+                    and all(isinstance(part, str) for part in parts)):
+                raise ValueError(f"invalid BPE merge at rank {rank}")
+            p1, p2 = parts
+            model.add_merge(p1, p2, rank=rank)
     elif model_type == "WordPiece":
         unk_token = model_data.get("unk_token", "[UNK]")
         continuing_prefix = model_data.get("continuing_subword_prefix", "##")
         model = WordPieceModel(vocab=vocab, unk_token=unk_token, continuing_prefix=continuing_prefix)
     elif model_type == "Unigram":
         model = UnigramModel(vocab=vocab)
-    else:
-        model = BpeModel(vocab=vocab)
 
     # Special tokens
     spec = SpecialTokenRegistry()
