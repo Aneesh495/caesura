@@ -88,3 +88,32 @@ def test_viterbi_accepts_exactly_32_character_span():
     model = UnigramModel(vocab=vocab, scores={0: -10., 1: -1., 2: -1.})
     assert model.encode("x" * 32) == [2]
     assert model.encode("x" * 31) == [1] * 31
+
+
+def test_exhaustive_small_lattices_match_literal_segment_score():
+    from itertools import product
+
+    entries = {"a": 1, "b": 2, "az": 3, "ab": 4, "baz": 5}
+    scores = {0: -7., 1: -1., 2: -2., 3: -20., 4: -2., 5: -4.}
+    vocab = Vocabulary()
+    vocab.add_token("<unk>", 0)
+    for token, ident in entries.items():
+        vocab.add_token(token, ident)
+    model = UnigramModel(vocab=vocab, scores=scores, unk_score=-7.)
+
+    def reference(text, start=0):
+        if start == len(text):
+            return [0.]
+        arcs = [(ident, start + len(token)) for token, ident in entries.items()
+                if text.startswith(token, start)]
+        if text[start] not in entries:
+            arcs.append((0, start + 1))
+        return [scores[ident] + tail for ident, stop in arcs for tail in reference(text, stop)]
+
+    for size in range(1, 6):
+        for chars in product("abz", repeat=size):
+            text = "".join(chars)
+            offsets = model.encode_with_offsets(text)
+            assert offsets[0][1] == 0 and offsets[-1][2] == len(text)
+            assert all(a[2] == b[1] for a, b in zip(offsets, offsets[1:]))
+            assert model.score_sequence([item[0] for item in offsets]) == max(reference(text))
