@@ -70,7 +70,7 @@ cdef class UnigramModel:
             if best_score[i] == -float("inf"):
                 continue
 
-            for j in range(i + 1, min(n + 1, i + 32)):  # Max subword span
+            for j in range(i + 1, min(n + 1, i + 33)):  # Max subword span
                 sub = text[i:j]
                 tid = self._vocab.get_id(sub)
                 if tid is not None:
@@ -81,18 +81,16 @@ cdef class UnigramModel:
                         best_prev[j] = i
                         best_token[j] = <uint32_t>tid
 
-            # Fallback 1-character transition to prevent dead ends
-            if best_score[i + 1] == -float("inf"):
-                sub = text[i:i + 1]
-                tid = self._vocab.get_id(sub)
-                if tid is None:
-                    tid = self._unk_id
-                    sc = self._unk_score
-                else:
-                    sc = self._scores.get(<uint32_t>tid, self._unk_score)
-                best_score[i + 1] = best_score[i] + sc
-                best_prev[i + 1] = i
-                best_token[i + 1] = <uint32_t>tid
+            # An unknown single character is a legitimate fallback arc from
+            # this reachable position, even if another path already reached
+            # the same destination. Compete on score like every known arc.
+            sub = text[i:i + 1]
+            if self._vocab.get_id(sub) is None:
+                cand_score = best_score[i] + self._unk_score
+                if cand_score > best_score[i + 1]:
+                    best_score[i + 1] = cand_score
+                    best_prev[i + 1] = i
+                    best_token[i + 1] = self._unk_id
 
         # Viterbi backtrace
         cdef list result = []
