@@ -70,3 +70,21 @@ def test_unigram_empty_and_single_char():
     assert model.encode("") == []
     assert model.encode_with_offsets("") == []
     assert model.encode("x") == [1]
+
+
+def test_unknown_character_fallback_competes_with_earlier_long_token():
+    vocab = Vocabulary()
+    for token, ident in (("<unk>", 0), ("a", 1), ("az", 2)):
+        vocab.add_token(token, ident)
+    model = UnigramModel(vocab=vocab, scores={0: -10., 1: -1., 2: -100.}, unk_score=-10.)
+    assert model.encode_with_offsets("az") == [(1, 0, 1), (0, 1, 2)]
+
+
+def test_viterbi_accepts_exactly_32_character_span():
+    vocab = Vocabulary()
+    vocab.add_token("<unk>", 0)
+    vocab.add_token("x", 1)
+    vocab.add_token("x" * 32, 2)
+    model = UnigramModel(vocab=vocab, scores={0: -10., 1: -1., 2: -1.})
+    assert model.encode("x" * 32) == [2]
+    assert model.encode("x" * 31) == [1] * 31
