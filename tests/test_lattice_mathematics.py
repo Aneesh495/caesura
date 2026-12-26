@@ -1,5 +1,5 @@
 """Independent enumeration of small finite labelled mathematical DAGs."""
-from caesura.mathematics.lattice import analyze_lattice
+from caesura.mathematics.lattice import analyze_lattice, prove_lattice, verify_lattice
 
 
 def enumerate_paths(n, edges):
@@ -27,6 +27,9 @@ def check_oracle(n, edges, k):
         "edge_counts": expected_edges,
     }
     assert analyze_lattice(n, list(reversed(edges)), k) == actual
+    report, witness = prove_lattice(n, edges, k)
+    assert report == actual
+    assert verify_lattice(n, list(reversed(edges)), k, report, witness)
 
 
 def test_every_five_vertex_ordered_dag_against_enumeration():
@@ -65,3 +68,38 @@ def test_excluded_domains_are_mathematically_explicit():
     ]:
         with pytest.raises(ValueError):
             analyze_lattice(n, edges, k)
+
+
+def test_detached_recurrence_rejects_changed_counts_costs_paths_and_edges():
+    edges = [(0, 1, 1, 1), (1, 2, 2, 1), (0, 2, 3, 2)]
+    report, witness = prove_lattice(3, edges, 3)
+    assert verify_lattice(3, edges, 3, report, witness)
+    for index in range(len(witness)):
+        for field in range(6):
+            bad = list(witness)
+            row = list(bad[index])
+            row[field] = (0 if row[field] is None else row[field] + 1)
+            bad[index] = tuple(row)
+            assert not verify_lattice(3, edges, 3, report, tuple(bad))
+    assert not verify_lattice(3, edges, 3, dict(report, path_count=True), witness)
+    assert not verify_lattice(3, edges, 3, dict(report, ranked=tuple(reversed(report["ranked"]))), witness)
+    assert not verify_lattice(3, edges[:-1], 3, report, witness)
+    assert not verify_lattice(3, edges, 3, report, witness[:-1])
+    bad = list(witness)
+    row = list(bad[0])
+    row[6] = ((2, (99,)),)
+    bad[0] = tuple(row)
+    assert not verify_lattice(3, edges, 3, report, tuple(bad))
+
+
+def test_seeded_parallel_signed_graphs_against_independent_oracle():
+    import random
+    rng = random.Random(20261226)
+    for _ in range(1500):
+        n = rng.randrange(1, 9)
+        edges = []
+        for u in range(n):
+            for v in range(u+1, n):
+                for _ in range(rng.choices([0, 1, 2], [6, 3, 1])[0]):
+                    edges.append((u, v, len(edges), rng.randrange(-5, 6)))
+        check_oracle(n, edges, rng.randrange(1, 9))
