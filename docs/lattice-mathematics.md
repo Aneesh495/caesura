@@ -1,0 +1,11 @@
+# Exact finite labelled path mathematics
+
+This standalone native Cython study concerns finite integer-labelled directed acyclic graphs only. It does not alter the tokenizer or use external text. Vertices are indexed in strict topological order; each edge has a unique nonnegative integer label and a signed 64-bit integer cost. All derived costs and path counts are exact arbitrary-precision integers.
+
+The initial milestone computes forward/reverse path counts, minimum cost and its exact tie multiplicity, canonical top-k rankings, and per-edge all-path/optimal-path counts. If no source-to-sink path exists, the minimum is absent rather than represented by a numeric sentinel. The singleton graph includes an empty path. Parallel labelled edges are distinct. The ranking is by (exact cost, lexicographic edge-label sequence), independent of input edge ordering.
+
+Forward and backward recurrences agree at the endpoints. For an edge u→v, the number of complete paths through it is the product of the source-to-u and v-to-sink counts. The analogous optimum count holds when the sum of optimal prefix, edge and optimal suffix equals the global optimum. Top-k suffix truncation is exact because prepending a fixed edge preserves the ordered suffix ranking.
+
+The native test suite enumerates every one of the 1,024 possible ordered five-vertex graphs and compares full path lists and marginals, including reverse edge order. A separate 80-stage two-choice graph has 2^80 paths and costs beyond fixed-width integer range. The current method bounds vertices (128), edges (4,096), and rank limit (32); at most O(Ek) candidate records and O(Vk) retained paths are constructed, with additional storage proportional to path lengths and exact integer sizes. Sorting at a vertex costs O(outdegree × k × log(outdegree × k)) comparisons, excluding arbitrary-precision and lexicographic costs. No general performance claim is made.
+
+Planned milestones: independent recurrence certificates including full per-vertex states and rank witnesses; canonical detached encoding and bounded replay; exact restricted-subgraph sensitivity; native command interface, representative scaling acceptance and isolated reproducible source packaging. The current milestone is not the completed study.

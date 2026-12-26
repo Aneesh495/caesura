@@ -26,6 +26,9 @@ native_sources = [
 include_dirs = ["caesura/native", "."]
 
 extension_modules = [
+    # Standalone abstract finite lattice mathematics
+    Extension("caesura.mathematics.lattice", ["caesura/mathematics/lattice.pyx"],
+              extra_compile_args=extra_compile_args, extra_link_args=extra_link_args),
     # Core memory and buffer abstractions
     Extension(
         "caesura.core.memory",

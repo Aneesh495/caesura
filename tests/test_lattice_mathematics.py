@@ -1,0 +1,67 @@
+"""Independent enumeration of small finite labelled mathematical DAGs."""
+from caesura.mathematics.lattice import analyze_lattice
+
+
+def enumerate_paths(n, edges):
+    def visit(u, cost=0, labels=()):
+        if u == n - 1:
+            yield cost, labels
+        for a, b, label, weight in edges:
+            if a == u:
+                yield from visit(b, cost + weight, labels + (label,))
+    return sorted(visit(0))
+
+
+def check_oracle(n, edges, k):
+    paths = enumerate_paths(n, edges)
+    minimum = paths[0][0] if paths else None
+    optimum = [p for p in paths if p[0] == minimum]
+    expected_edges = tuple(
+        (label, sum(label in p[1] for p in paths), sum(label in p[1] for p in optimum))
+        for _, _, label, _ in sorted(edges, key=lambda e: e[2])
+    )
+    actual = analyze_lattice(n, edges, k)
+    assert actual == {
+        "vertices": n, "path_count": len(paths), "minimum_cost": minimum,
+        "optimal_count": len(optimum), "ranked": tuple(paths[:k]),
+        "edge_counts": expected_edges,
+    }
+    assert analyze_lattice(n, list(reversed(edges)), k) == actual
+
+
+def test_every_five_vertex_ordered_dag_against_enumeration():
+    possible = [(u, v, i, (i % 5) - 2)
+                for i, (u, v) in enumerate((u, v) for u in range(5) for v in range(u+1, 5))]
+    for mask in range(1 << len(possible)):
+        edges = [edge for i, edge in enumerate(possible) if mask & (1 << i)]
+        check_oracle(5, edges, 7)
+
+
+def test_parallel_ties_disconnected_and_empty_paths():
+    check_oracle(3, [(0, 1, 9, -3), (0, 1, 1, -3), (1, 2, 4, 5),
+                     (0, 2, 2, 2), (1, 2, 7, 6)], 5)
+    check_oracle(4, [(0, 1, 1, 3), (2, 3, 2, -5)], 3)
+    check_oracle(1, [], 1)
+
+
+def test_exact_counts_and_costs_far_beyond_machine_word():
+    edges = [(i, i+1, 2*i+j, (1 << 63)-1) for i in range(80) for j in (0, 1)]
+    report = analyze_lattice(81, edges, 4)
+    assert report["path_count"] == report["optimal_count"] == 2**80
+    assert report["minimum_cost"] == 80*((1 << 63)-1)
+    assert report["edge_counts"] == tuple((i, 2**79, 2**79) for i in range(160))
+    ranked = report["ranked"]
+    assert len(ranked) == 4
+    assert ranked[0][1] == tuple(range(0, 160, 2))
+    assert ranked == tuple(sorted(ranked))
+
+
+def test_excluded_domains_are_mathematically_explicit():
+    import pytest
+    for n, edges, k in [
+        (0, [], 1), (1, [], 0), (1, [], 33), (2, [(1, 0, 0, 0)], 1),
+        (2, [(0, 1, 1, 0), (0, 1, 1, 1)], 1), (2, [(0, 1, 1, 0.5)], 1),
+        (2, [(0, 1, 1, 1 << 63)], 1),
+    ]:
+        with pytest.raises(ValueError):
+            analyze_lattice(n, edges, k)
