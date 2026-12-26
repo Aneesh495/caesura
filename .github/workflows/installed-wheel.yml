@@ -57,3 +57,37 @@ jobs:
           print("Installed native lattice mathematical acceptance passed")
           PY
 
+  isolated-lattice-source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify source archive and build an isolated wheel
+        shell: bash
+        run: |
+          python -m pip install pytest
+          python -m pytest tests/test_lattice_source_package.py
+          python scripts/package_lattice_study.py "${RUNNER_TEMP}/lattice-study.tar.gz"
+          python scripts/package_lattice_study.py "${RUNNER_TEMP}/lattice-study-again.tar.gz"
+          cmp "${RUNNER_TEMP}/lattice-study.tar.gz" "${RUNNER_TEMP}/lattice-study-again.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/lattice-study.tar.gz" -C "${RUNNER_TEMP}"
+          cd "${RUNNER_TEMP}/caesura-lattice-study-0.1.0"
+          python -m pip wheel . --no-deps -w "${RUNNER_TEMP}/isolated-wheels"
+          python -m venv "${RUNNER_TEMP}/isolated-env"
+          "${RUNNER_TEMP}/isolated-env/bin/python" -m pip install "${RUNNER_TEMP}"/isolated-wheels/*.whl pytest
+          cp tests/test_lattice_mathematics.py "${RUNNER_TEMP}/test_installed_lattice.py"
+          cd "${RUNNER_TEMP}"
+          "${RUNNER_TEMP}/isolated-env/bin/python" - <<'PY'
+          import importlib.machinery
+          import caesura.mathematics.lattice as lattice
+          assert any(lattice.__file__.endswith(suffix) for suffix in importlib.machinery.EXTENSION_SUFFIXES)
+          assert lattice.analyze_lattice(1, [], 1)["ranked"] == ((0, ()),)
+          PY
+          "${RUNNER_TEMP}/isolated-env/bin/python" -m pytest test_installed_lattice.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: finite-lattice-mathematical-source
+          path: ${{ runner.temp }}/lattice-study.tar.gz
+          if-no-files-found: error
