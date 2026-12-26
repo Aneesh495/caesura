@@ -10,4 +10,6 @@ The native test suite enumerates every one of the 1,024 possible ordered five-ve
 
 A detached recurrence witness records each vertex's exact prefix count, optimum and multiplicity, suffix count, optimum and multiplicity, and ranked suffix paths. The verifier checks incoming-edge recurrences and reverse local equalities and independently reconstructs rank ordering with a k-way heap merge, never calling the generator. Report counts and edge marginals are then reconstructed from verified states. Exhaustive small-graph tests verify every generated witness and explicit false claims. This is a witness for the stated finite graph, not a general tokenization or semantic theorem.
 
-Planned milestones: canonical detached encoding and bounded replay; exact restricted-subgraph sensitivity; native command interface, representative scaling acceptance and isolated reproducible source packaging. The current milestone is not the completed study.
+A canonical ASCII JSON envelope includes an explicit version, ordered labelled graph, rank limit, report and local recurrence witness. Encoding sorts edge labels and object keys; replay checks exact canonical bytes and then independently verifies every recurrence and rank witness. False mathematical claims do not return partial reports. The envelope is limited to 16 MiB.
+
+Planned milestones: exact restricted-subgraph sensitivity; native command interface, representative scaling acceptance and isolated reproducible source packaging. The current milestone is not the completed study.

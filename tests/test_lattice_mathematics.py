@@ -1,5 +1,5 @@
 """Independent enumeration of small finite labelled mathematical DAGs."""
-from caesura.mathematics.lattice import analyze_lattice, prove_lattice, verify_lattice
+from caesura.mathematics.lattice import analyze_lattice, prove_lattice, verify_lattice, encode_lattice_certificate, replay_lattice_certificate
 
 
 def enumerate_paths(n, edges):
@@ -103,3 +103,30 @@ def test_seeded_parallel_signed_graphs_against_independent_oracle():
                 for _ in range(rng.choices([0, 1, 2], [6, 3, 1])[0]):
                     edges.append((u, v, len(edges), rng.randrange(-5, 6)))
         check_oracle(n, edges, rng.randrange(1, 9))
+
+
+def test_canonical_detached_envelopes_replay_distinct_graphs():
+    import json
+    possible = [(u, v, i, (i % 5)-2)
+                for i, (u, v) in enumerate((u, v) for u in range(5) for v in range(u+1, 5))]
+    for mask in range(1 << len(possible)):
+        edges = [edge for i, edge in enumerate(possible) if mask & (1 << i)]
+        data = encode_lattice_certificate(5, edges, 7)
+        assert data == encode_lattice_certificate(5, list(reversed(edges)), 7)
+        assert replay_lattice_certificate(data) == analyze_lattice(5, edges, 7)
+    edges = [(0, 1, 1, 1), (1, 2, 2, 1), (0, 2, 3, 2)]
+    encoded = encode_lattice_certificate(3, edges, 3)
+    assert replay_lattice_certificate(encoded + b" ") is None
+    assert replay_lattice_certificate(encoded[:-1]) is None
+    document = json.loads(encoded)
+    document["report"]["optimal_count"] += 1
+    changed = json.dumps(document, sort_keys=True, separators=(",", ":")).encode("ascii")
+    assert replay_lattice_certificate(changed) is None
+    document = json.loads(encoded)
+    document["edges"][0][3] += 1
+    changed = json.dumps(document, sort_keys=True, separators=(",", ":")).encode("ascii")
+    assert replay_lattice_certificate(changed) is None
+    document = json.loads(encoded)
+    document["proof"][0][3] += 1
+    changed = json.dumps(document, sort_keys=True, separators=(",", ":")).encode("ascii")
+    assert replay_lattice_certificate(changed) is None

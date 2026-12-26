@@ -260,3 +260,66 @@ def verify_lattice(vertices, edges, k, report, proof):
         if type(edge) is not tuple or len(edge) != 3 or any(type(value) is not int for value in edge):
             return False
     return report == result
+
+
+def encode_lattice_certificate(vertices, edges, k=1):
+    """Canonical detached mathematical certificate, containing its exact graph."""
+    import json
+    n, rows, limit = _validated(vertices, edges, k)
+    report, proof = prove_lattice(n, rows, limit)
+    document = {"version": 1, "vertices": n, "edges": rows, "k": limit,
+                "report": report, "proof": proof}
+    data = json.dumps(document, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=True, allow_nan=False).encode("ascii")
+    if len(data) > 16 * 1024 * 1024:
+        raise ValueError("mathematical certificate exceeds supported envelope size")
+    return data
+
+
+def replay_lattice_certificate(data):
+    """Return the report only for a canonical, independently verified envelope.
+
+    Structural or mathematical mismatch returns None. The exact finite graph
+    and rank limit are part of the certificate, rather than implicit context.
+    """
+    import json
+    if type(data) is not bytes or len(data) > 16 * 1024 * 1024:
+        return None
+    try:
+        doc = json.loads(data.decode("ascii"))
+        if type(doc) is not dict or set(doc) != {"version", "vertices", "edges", "k", "report", "proof"}:
+            return None
+        if type(doc["version"]) is not int or doc["version"] != 1:
+            return None
+        if json.dumps(doc, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=True, allow_nan=False).encode("ascii") != data:
+            return None
+        n, rows, limit = _validated(doc["vertices"], doc["edges"], doc["k"])
+        if [list(row) for row in rows] != doc["edges"]:
+            return None
+        report = doc["report"]
+        if type(report) is not dict or set(report) != {"vertices", "path_count", "minimum_cost",
+                                                       "optimal_count", "ranked", "edge_counts"}:
+            return None
+        report = dict(report)
+        report["ranked"] = tuple((item[0], tuple(item[1])) for item in report["ranked"]
+                                 if type(item) is list and len(item) == 2 and type(item[1]) is list)
+        report["edge_counts"] = tuple(tuple(row) for row in report["edge_counts"])
+        if len(report["ranked"]) != len(doc["report"]["ranked"]):
+            return None
+        proof = []
+        if type(doc["proof"]) is not list or len(doc["proof"]) != n:
+            return None
+        for row in doc["proof"]:
+            if type(row) is not list or len(row) != 7 or type(row[6]) is not list:
+                return None
+            paths = tuple((item[0], tuple(item[1])) for item in row[6]
+                          if type(item) is list and len(item) == 2 and type(item[1]) is list)
+            if len(paths) != len(row[6]):
+                return None
+            proof.append(tuple(row[:6]) + (paths,))
+        if not verify_lattice(n, rows, limit, report, tuple(proof)):
+            return None
+        return report
+    except (ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError):
+        return None
