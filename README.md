@@ -138,6 +138,12 @@ caesura train corpus.txt --output custom.caesura --vocab-size 32000
 
 ---
 
+## Standalone finite-lattice mathematics
+
+The independent Cython mathematical study analyzes abstract finite ordered integer-labeled graphs, without executing or modifying the tokenizer. It supports exact path counts, optimal costs and tie counts, detached recurrence certificates, deletion sensitivity, lexicographic rank/unrank, and joint edge-indicator marginals. See [the mathematical contract and commands](docs/lattice-mathematics.md). Export its source-only package with `python scripts/package_lattice_study.py lattice-study.tar.gz`; the isolated package has its own native build and acceptance tests.
+
+---
+
 ## Technical Documentation
 
 Detailed architectural specifications and algorithmic proofs are available in `docs/`:
