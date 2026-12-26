@@ -323,3 +323,239 @@ def replay_lattice_certificate(data):
         return report
     except (ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError):
         return None
+
+
+def edge_deletion_profile(vertices, edges):
+    """Exact single-edge deletion sensitivity for an abstract finite lattice.
+
+    Use path marginals to derive all surviving counts. Recompute the optimum
+    only for a label appearing on every optimal path when other complete
+    paths remain. All such labels belong to any one optimal path, so there
+    are at most vertices-1 recomputations even with many parallel edges.
+    """
+    cdef int n
+    cdef list rows
+    cdef list results = []
+    cdef list recomputed = []
+    cdef object base, entry, label, all_count, best_count, remaining, surviving
+    cdef object reduced, new_best, new_best_count
+    n, rows, _ = _validated(vertices, edges, 1)
+    base = analyze_lattice(n, rows, 1)
+    for entry in base["edge_counts"]:
+        label, all_count, best_count = entry
+        remaining = base["path_count"] - all_count
+        surviving = base["optimal_count"] - best_count
+        if remaining == 0:
+            new_best, new_best_count = None, 0
+        elif surviving:
+            new_best, new_best_count = base["minimum_cost"], surviving
+        else:
+            # There are remaining paths, but none attaining the old minimum.
+            # A strictly worse optimum must be evaluated on this subgraph.
+            reduced = analyze_lattice(n, [row for row in rows if row[2] != label], 1)
+            if reduced["path_count"] != remaining:
+                raise AssertionError("path marginal and restricted count differ")
+            new_best, new_best_count = reduced["minimum_cost"], reduced["optimal_count"]
+            recomputed.append(label)
+        results.append((label, remaining, new_best, new_best_count))
+    if len(recomputed) > n-1:
+        raise AssertionError("critical optimum labels exceed maximum path length")
+    return {"baseline": base, "deletions": tuple(results), "recomputed_labels": tuple(recomputed)}
+
+class LatticeLexIndex:
+    """Reusable exact lexicographic indexing of all or only minimum-cost paths.
+
+    A rank is zero-based by edge-label tuple, not by cost. Subtree block
+    cardinalities are exact arbitrary-precision integers, computed once.
+    """
+    def __init__(self, vertices, edges, optimal_only=False):
+        if type(optimal_only) is not bool:
+            raise ValueError("optimal_only must be a boolean")
+        n, rows, _ = _validated(vertices, edges, 1)
+        report, proof = _compute_lattice(n, rows, 1)
+        blocks = [[] for _ in range(n)]
+        totals = [0] * n
+        for u, v, label, cost in rows:
+            child = proof[v]
+            if optimal_only:
+                if child[4] is None or proof[u][4] is None or cost + child[4] != proof[u][4]:
+                    continue
+                count = child[5]
+            else:
+                count = child[3]
+            if count == 0:
+                continue
+            start = totals[u]
+            totals[u] += count
+            blocks[u].append((label, v, start, totals[u]))
+        self._n = n
+        self._size = report["optimal_count" if optimal_only else "path_count"]
+        self._blocks = tuple(tuple(row) for row in blocks)
+        self._ends = tuple(tuple(block[3] for block in row) for row in blocks)
+        self._by_label = tuple({block[0]: block for block in row} for row in blocks)
+        for u in range(n - 1):
+            if totals[u] != proof[u][5 if optimal_only else 3]:
+                raise AssertionError("lexicographic blocks do not partition suffix paths")
+
+    @property
+    def count(self):
+        return self._size
+
+    def unrank(self, rank):
+        """Return the complete label tuple at the given zero-based rank."""
+        from bisect import bisect_right
+        if type(rank) is not int or not 0 <= rank < self._size:
+            raise ValueError("rank must index a complete path")
+        u = 0
+        labels = []
+        while u != self._n - 1:
+            block = self._blocks[u][bisect_right(self._ends[u], rank)]
+            labels.append(block[0])
+            u = block[1]
+            rank -= block[2]
+        return tuple(labels)
+
+    def rank(self, labels):
+        """Return the exact rank of a complete eligible path."""
+        if type(labels) not in (tuple, list) or len(labels) > self._n - 1:
+            raise ValueError("labels must identify a complete finite path")
+        if self._size == 0:
+            raise ValueError("there are no eligible complete paths")
+        u = 0
+        result = 0
+        for label in labels:
+            if type(label) is not int or label not in self._by_label[u]:
+                raise ValueError("label does not extend an eligible complete path")
+            block = self._by_label[u][label]
+            result += block[2]
+            u = block[1]
+        if u != self._n - 1:
+            raise ValueError("label sequence is not a complete path")
+        return result
+
+
+def joint_edge_profile(vertices, edges, pairs):
+    """Exact joint path marginals for pairs of abstract edge labels.
+
+    The covariance numerator is J*T-A*B, with denominator T^2.
+    It is absent when the corresponding finite path set is empty.
+    """
+    cdef int n, u, v, start
+    cdef list rows, outgoing, results
+    cdef dict by_label, marginal, cache
+    n, rows, _ = _validated(vertices, edges, 1)
+    if type(pairs) not in (tuple, list) or len(pairs) > 4096:
+        raise ValueError("expected at most 4096 label pairs")
+    by_label = {row[2]: row for row in rows}
+    for pair in pairs:
+        if type(pair) not in (tuple, list) or len(pair) != 2 or any(type(label) is not int or label not in by_label for label in pair):
+            raise ValueError("pair must contain two existing integer labels")
+    report, proof = _compute_lattice(n, rows, 1)
+    marginal = {label: (count, optimal) for label, count, optimal in report["edge_counts"]}
+    outgoing = [[] for _ in range(n)]
+    for row in rows:
+        outgoing[row[0]].append(row)
+    cache = {}
+    results = []
+    for a, b in pairs:
+        if a == b:
+            count, optimal = marginal[a]
+        else:
+            first, second = by_label[a], by_label[b]
+            if second[1] <= first[0]:
+                first, second = second, first
+            count, optimal = 0, 0
+            if first[1] <= second[0]:
+                start = first[1]
+                if start not in cache:
+                    # A single exact forward recurrence per distinct bridge
+                    # origin, including the singleton zero-edge bridge.
+                    bridge_counts = [0] * n
+                    bridge_costs = [None] * n
+                    bridge_optimal = [0] * n
+                    bridge_counts[start] = bridge_optimal[start] = 1
+                    bridge_costs[start] = 0
+                    for u in range(start, n):
+                        for _, v, _, weight in outgoing[u]:
+                            bridge_counts[v] += bridge_counts[u]
+                            if bridge_costs[u] is not None:
+                                value = bridge_costs[u] + weight
+                                if bridge_costs[v] is None or value < bridge_costs[v]:
+                                    bridge_costs[v], bridge_optimal[v] = value, bridge_optimal[u]
+                                elif value == bridge_costs[v]:
+                                    bridge_optimal[v] += bridge_optimal[u]
+                    cache[start] = (bridge_counts, bridge_costs, bridge_optimal)
+                counts, costs, optima = cache[start]
+                prefix, suffix = proof[first[0]], proof[second[1]]
+                end = second[0]
+                count = prefix[0] * counts[end] * suffix[3]
+                if (report["minimum_cost"] is not None and prefix[1] is not None
+                        and costs[end] is not None and suffix[4] is not None
+                        and prefix[1] + first[3] + costs[end] + second[3] + suffix[4] == report["minimum_cost"]):
+                    optimal = prefix[2] * optima[end] * suffix[5]
+        ac, ao = marginal[a]
+        bc, bo = marginal[b]
+        total, best = report["path_count"], report["optimal_count"]
+        if not 0 <= count <= min(ac, bc) or not 0 <= optimal <= min(ao, bo):
+            raise AssertionError("joint marginals exceed single-edge counts")
+        covariance = count * total - ac * bc if total else None
+        optimal_covariance = optimal * best - ao * bo if best else None
+        results.append((a, b, count, optimal, covariance, optimal_covariance))
+    return {"path_count": report["path_count"], "optimal_count": report["optimal_count"],
+            "pairs": tuple(results), "bridge_origins": len(cache)}
+
+
+def mathematical_command(argv=None):
+    """Read a finite graph or replay certificate from standard input."""
+    import argparse
+    import json
+    import sys
+    parser = argparse.ArgumentParser(
+        prog="python -m caesura.mathematics",
+        description="Exact finite labelled path mathematics (abstract integer graphs).")
+    parser.add_argument("operation", choices=("analyze", "certificate", "replay", "deletions", "rank", "unrank", "joint"))
+    arguments = parser.parse_args(argv)
+    try:
+        data = sys.stdin.buffer.read(16 * 1024 * 1024 + 1)
+        if len(data) > 16 * 1024 * 1024:
+            raise ValueError("input exceeds the mathematical document limit")
+        if arguments.operation == "replay":
+            result = replay_lattice_certificate(data)
+            if result is None:
+                raise ValueError("certificate did not verify")
+        else:
+            doc = json.loads(data.decode("ascii"))
+            if type(doc) is not dict:
+                raise ValueError("expected a graph object")
+            keys = {"vertices", "edges"} if arguments.operation == "deletions" else {"vertices", "edges", "k"}
+            if arguments.operation == "joint":
+                keys = {"vertices", "edges", "pairs"}
+            elif arguments.operation == "rank":
+                keys = {"vertices", "edges", "labels", "optimal_only"}
+            elif arguments.operation == "unrank":
+                keys = {"vertices", "edges", "rank", "optimal_only"}
+            if set(doc) != keys:
+                raise ValueError("unexpected graph fields")
+            if arguments.operation == "certificate":
+                sys.stdout.buffer.write(encode_lattice_certificate(doc["vertices"], doc["edges"], doc["k"]))
+                return 0
+            if arguments.operation == "analyze":
+                result = analyze_lattice(doc["vertices"], doc["edges"], doc["k"])
+            elif arguments.operation == "deletions":
+                result = edge_deletion_profile(doc["vertices"], doc["edges"])
+            elif arguments.operation == "joint":
+                result = joint_edge_profile(doc["vertices"], doc["edges"], doc["pairs"])
+            else:
+                index = LatticeLexIndex(doc["vertices"], doc["edges"], doc["optimal_only"])
+                if arguments.operation == "rank":
+                    result = {"count": index.count, "rank": index.rank(doc["labels"])}
+                else:
+                    result = {"count": index.count, "labels": index.unrank(doc["rank"])}
+        # Produce a single complete report only after mathematical validation.
+        encoded = json.dumps(result, sort_keys=True, separators=(",", ":"), ensure_ascii=True,
+                             allow_nan=False).encode("ascii")
+        sys.stdout.buffer.write(encoded + b"\n")
+        return 0
+    except (ValueError, TypeError, KeyError, IndexError, OverflowError, RecursionError) as exc:
+        print("mathematical input: " + str(exc), file=sys.stderr)
+        return 2
