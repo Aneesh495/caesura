@@ -46,8 +46,14 @@ jobs:
           assert report == result
           assert lattice.verify_lattice(3, [(0, 1, 1, -3), (1, 2, 2, 5), (0, 2, 3, 2)], 3, report, witness)
           assert not lattice.verify_lattice(3, [(0, 1, 1, -3), (1, 2, 2, 5), (0, 2, 3, 2)], 3, dict(report, path_count=9), witness)
-          data = lattice.encode_lattice_certificate(3, [(0, 1, 1, -3), (1, 2, 2, 5), (0, 2, 3, 2)], 3)
+          graph = [(0, 1, 1, -3), (1, 2, 2, 5), (0, 2, 3, 2)]
+          data = lattice.encode_lattice_certificate(3, graph, 3)
           assert lattice.replay_lattice_certificate(data) == report
           assert lattice.replay_lattice_certificate(data + b" ") is None
+          assert lattice.edge_deletion_profile(3, graph)["deletions"] == ((1, 1, 2, 1), (2, 1, 2, 1), (3, 1, 2, 1))
+          index = lattice.LatticeLexIndex(3, graph, True)
+          assert index.count == 2 and index.rank((3,)) == 1 and index.unrank(0) == (1, 2)
+          assert lattice.joint_edge_profile(3, graph, [(1,2),(1,3)])["pairs"] == ((1,2,1,1,1,1),(1,3,0,0,-1,-1))
           print("Installed native lattice mathematical acceptance passed")
           PY
+
