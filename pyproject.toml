@@ -50,6 +50,7 @@ packages = [
     "caesura.regex",
     "caesura.trie",
     "caesura.models",
+    "caesura.mathematics",
     "caesura.vocab",
     "caesura.trainers",
     "caesura.pipeline",
