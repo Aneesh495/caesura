@@ -117,3 +117,17 @@ def test_exhaustive_small_lattices_match_literal_segment_score():
             assert offsets[0][1] == 0 and offsets[-1][2] == len(text)
             assert all(a[2] == b[1] for a, b in zip(offsets, offsets[1:]))
             assert model.score_sequence([item[0] for item in offsets]) == max(reference(text))
+
+
+def test_viterbi_uses_actual_vocabulary_character_span():
+    vocab = Vocabulary({"<unk>": 0, "a": 1, "é": 2})
+    model = UnigramModel(vocab, scores={0: -10., 1: -1., 2: -1.})
+    # Model observes vocabulary growth after construction, including Unicode
+    # code point offsets rather than encoded byte sizes.
+    for token, ident in [("a" * 40, 3), ("é" * 35, 4)]:
+        vocab.add_token(token, ident)
+        model.scores[ident] = -0.25
+        assert model.encode_with_offsets(token) == [(ident, 0, len(token))]
+        suffix = "é" if token[0] == "a" else "a"
+        assert model.encode(token + suffix) == [ident, vocab.get_id(suffix)]
+    assert model.encode("az") == [1, 0]
