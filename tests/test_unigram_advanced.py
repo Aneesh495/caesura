@@ -128,5 +128,6 @@ def test_viterbi_uses_actual_vocabulary_character_span():
         vocab.add_token(token, ident)
         model.scores[ident] = -0.25
         assert model.encode_with_offsets(token) == [(ident, 0, len(token))]
-        assert model.encode(token + token[0]) == [ident, vocab.get_id(token[0])]
+        suffix = "é" if token[0] == "a" else "a"
+        assert model.encode(token + suffix) == [ident, vocab.get_id(suffix)]
     assert model.encode("az") == [1, 0]
