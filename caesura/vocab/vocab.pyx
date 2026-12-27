@@ -15,6 +15,7 @@ cdef class Vocabulary:
         self._token_to_id = {}
         self._id_to_token = []
         self._size = 0
+        self._max_token_length = 0
 
         if initial_vocab:
             # Sort by ID to ensure contiguous indexing
@@ -39,6 +40,7 @@ cdef class Vocabulary:
 
         self._token_to_id[token] = assigned_id
         self._size = len(self._token_to_id)
+        self._max_token_length = max(self._max_token_length, len(token))
         return assigned_id
 
     cpdef object get_id(self, str token):

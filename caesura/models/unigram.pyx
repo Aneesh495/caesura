@@ -62,6 +62,8 @@ cdef class UnigramModel:
         best_score[0] = 0.0
 
         cdef size_t i, j
+        # Vocabulary is mutable; read its current exact maximum span once.
+        cdef size_t max_span = self._vocab._max_token_length
         cdef str sub
         cdef object tid
         cdef double sc, cand_score
@@ -70,7 +72,7 @@ cdef class UnigramModel:
             if best_score[i] == -float("inf"):
                 continue
 
-            for j in range(i + 1, min(n + 1, i + 33)):  # Max subword span
+            for j in range(i + 1, min(n, i + max_span) + 1):
                 sub = text[i:j]
                 tid = self._vocab.get_id(sub)
                 if tid is not None:
