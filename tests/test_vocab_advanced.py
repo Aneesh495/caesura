@@ -45,3 +45,23 @@ def test_vocabulary_dict_parity():
     assert set(v.keys()) == {"x", "y"}
     assert set(v.values()) == {0, 1}
     assert set(v.items()) == {("x", 0), ("y", 1)}
+
+
+def test_duplicate_explicit_id_does_not_corrupt_bidirectional_vocabulary():
+    v = Vocabulary()
+    v.add_token("left", 5)
+    before = v.to_dict()
+    with pytest.raises(ValueError, match="already"):
+        v.add_token("right", 5)
+    assert v.to_dict() == before
+    assert v.get_token(5) == "left"
+    assert v.get_id("right") is None
+    # A sparse, unoccupied ID remains available; idempotent re-add is unchanged.
+    assert v.add_token("right", 2) == 2
+    assert v.add_token("left", 5) == 5
+    assert v.invert() == {2: "right", 5: "left"}
+
+
+def test_dictionary_import_rejects_colliding_token_ids():
+    with pytest.raises(ValueError, match="already"):
+        Vocabulary.from_dict({"first": 0, "second": 0})
