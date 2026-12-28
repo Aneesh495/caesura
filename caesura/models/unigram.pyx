@@ -94,6 +94,9 @@ cdef class UnigramModel:
                     best_prev[i + 1] = i
                     best_token[i + 1] = self._unk_id
 
+        if best_prev[n] < 0:
+            raise ValueError("no reachable segmentation for unigram input")
+
         # Viterbi backtrace
         cdef list result = []
         cdef int curr = <int>n

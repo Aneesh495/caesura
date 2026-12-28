@@ -131,3 +131,14 @@ def test_viterbi_uses_actual_vocabulary_character_span():
         suffix = "é" if token[0] == "a" else "a"
         assert model.encode(token + suffix) == [ident, vocab.get_id(suffix)]
     assert model.encode("az") == [1, 0]
+
+
+@pytest.mark.parametrize("score,unknown", [(-float("inf"), -float("inf")), (float("nan"), -float("inf"))])
+def test_unreachable_unigram_lattice_never_returns_negative_offsets(score, unknown):
+    vocab = Vocabulary({"<unk>": 0, "a": 1, "b": 2, "ab": 3})
+    model = UnigramModel(vocab, scores={0: unknown, 1: score, 2: -1., 3: -2.}, unk_score=unknown)
+    assert model.encode_with_offsets("ab") == [(3, 0, 2)]
+    for text in ("a", "z", "ba"):
+        with pytest.raises(ValueError, match="no reachable segmentation"):
+            model.encode_with_offsets(text)
+    assert model.encode_with_offsets("") == []
