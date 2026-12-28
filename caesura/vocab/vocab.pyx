@@ -31,6 +31,8 @@ cdef class Vocabulary:
         cdef uint32_t assigned_id
         if token_id is not None:
             assigned_id = <uint32_t>token_id
+            if assigned_id < len(self._id_to_token) and self._id_to_token[assigned_id] is not None:
+                raise ValueError("Token ID is already assigned to another token")
             while len(self._id_to_token) <= assigned_id:
                 self._id_to_token.append(None)
             self._id_to_token[assigned_id] = token
