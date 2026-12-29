@@ -30,6 +30,12 @@ jobs:
           python -m pip wheel . --no-deps -w "${RUNNER_TEMP}/lattice-wheels"
           python -m venv "${RUNNER_TEMP}/lattice-env"
           "${RUNNER_TEMP}/lattice-env/bin/python" -m pip install "${RUNNER_TEMP}"/lattice-wheels/caesura-*.whl
+      - name: Verify installed native Unicode and DFA alignment outside checkout
+        shell: bash
+        run: |
+          cp scripts/verify_installed_alignment.py "${RUNNER_TEMP}/verify_installed_alignment.py"
+          cd "${RUNNER_TEMP}"
+          "${RUNNER_TEMP}/lattice-env/bin/python" verify_installed_alignment.py
       - name: Verify installed native finite lattice outside checkout
         shell: bash
         run: |
