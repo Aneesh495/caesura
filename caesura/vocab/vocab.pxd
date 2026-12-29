@@ -7,6 +7,7 @@ cdef class Vocabulary:
     cdef list _id_to_token
     cdef size_t _size
     cdef size_t _max_token_length
+    cdef dict _lengths_by_initial
 
     cpdef int add_token(self, str token, object token_id=*)
     cpdef object get_id(self, str token)

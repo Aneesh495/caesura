@@ -61,9 +61,9 @@ cdef class UnigramModel:
 
         best_score[0] = 0.0
 
-        cdef size_t i, j
-        # Vocabulary is mutable; read its current exact maximum span once.
-        cdef size_t max_span = self._vocab._max_token_length
+        cdef size_t i, j, span
+        # The mutable vocabulary maintains sorted distinct lengths by first
+        # character, so no substring probe is needed at impossible lengths.
         cdef str sub
         cdef object tid
         cdef double sc, cand_score
@@ -72,7 +72,10 @@ cdef class UnigramModel:
             if best_score[i] == -float("inf"):
                 continue
 
-            for j in range(i + 1, min(n, i + max_span) + 1):
+            for span in self._vocab._lengths_by_initial.get(text[i], ()):
+                j = i + span
+                if j > n:
+                    break
                 sub = text[i:j]
                 tid = self._vocab.get_id(sub)
                 if tid is not None:

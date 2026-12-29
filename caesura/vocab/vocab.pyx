@@ -16,6 +16,7 @@ cdef class Vocabulary:
         self._id_to_token = []
         self._size = 0
         self._max_token_length = 0
+        self._lengths_by_initial = {}
 
         if initial_vocab:
             # Sort by ID to ensure contiguous indexing
@@ -43,6 +44,13 @@ cdef class Vocabulary:
         self._token_to_id[token] = assigned_id
         self._size = len(self._token_to_id)
         self._max_token_length = max(self._max_token_length, len(token))
+        # Viterbi only needs lengths that actually occur for this first
+        # Unicode character. Keep the mutable vocabulary index in sync.
+        if token:
+            lengths = self._lengths_by_initial.setdefault(token[0], [])
+            if len(token) not in lengths:
+                lengths.append(len(token))
+                lengths.sort()
         return assigned_id
 
     cpdef object get_id(self, str token):
