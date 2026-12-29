@@ -69,6 +69,34 @@ cdef class RegexPreTokenizer:
         cdef object match
         cdef str chunk
 
+        # The DFA scans UTF-8 bytes, including whitespace we may discard.
+        # Map its actual monotone byte spans to original character hulls
+        # instead of advancing a cursor over only the retained chunks.
+        cdef bytes raw_bytes
+        cdef DfaScanner scanner
+        cdef list boundaries
+        cdef size_t i, s, e, start_char = 0, end_char = 0
+        if self._dfa is not None:
+            raw_bytes = text.encode("utf-8")
+            scanner = DfaScanner(self._dfa, raw_bytes)
+            boundaries = []
+            for i in range(len(raw_bytes)):
+                if (raw_bytes[i] & 0xc0) != 0x80:
+                    boundaries.append(i)
+            boundaries.append(len(raw_bytes))
+            for s, e in scanner.find_all_spans():
+                while start_char + 1 < len(boundaries) and boundaries[start_char + 1] <= s:
+                    start_char += 1
+                if end_char < start_char:
+                    end_char = start_char
+                while end_char + 1 < len(boundaries) and boundaries[end_char] < e:
+                    end_char += 1
+                # The scanner may fall back to one byte inside a multibyte
+                # character; its replacement piece gets that source hull.
+                chunk = raw_bytes[s:e].decode("utf-8", errors="replace")
+                if self._keep_whitespace or not chunk.isspace():
+                    result.append((chunk, start_char, end_char))
+            return result
         if self._compiled_regex is not None:
             for match in self._compiled_regex.finditer(text):
                 chunk = match.group(0)
@@ -76,13 +104,7 @@ cdef class RegexPreTokenizer:
                     result.append((chunk, match.start(), match.end()))
             return result
 
-        # Fallback character spans
-        cdef list chunks = self.split(text)
-        cdef size_t cursor = 0
-        for chunk in chunks:
-            result.append((chunk, cursor, cursor + len(chunk)))
-            cursor += len(chunk)
-        return result
+        return [(text, 0, len(text))]
 
     @property
     def pattern(self) -> str:
