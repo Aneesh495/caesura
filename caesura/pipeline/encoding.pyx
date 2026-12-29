@@ -3,6 +3,8 @@
 Encoding Container with Alignment Spans, Padding, and Truncation
 """
 
+from operator import index
+
 cdef class Encoding:
     """
     Encapsulates token IDs, string pieces, type IDs, attention masks,
@@ -27,19 +29,42 @@ cdef class Encoding:
         self._special_tokens_mask = list(special_tokens_mask) if special_tokens_mask is not None else [0] * n
         self._offsets = list(offsets) if offsets is not None else [(0, 0)] * n
         self._raw_text = raw_text
+        for name, values in (
+            ("tokens", self._tokens), ("type_ids", self._type_ids),
+            ("attention_mask", self._attention_mask),
+            ("special_tokens_mask", self._special_tokens_mask), ("offsets", self._offsets),
+        ):
+            if len(values) != n:
+                raise ValueError(f"{name} length must match token IDs")
+        # Store immutable offset pairs, including when the caller supplied
+        # mutable nested lists. Reject negative/reversed/fractional spans.
+        normalized_offsets = []
+        for row in self._offsets:
+            if len(row) != 2:
+                raise ValueError("offsets must contain pairs")
+            start, end = index(row[0]), index(row[1])
+            if start < 0 or end < start:
+                raise ValueError("offsets must be nonnegative ordered pairs")
+            normalized_offsets.append((start, end))
+        self._offsets = normalized_offsets
 
     cpdef void truncate(self, size_t max_length, str direction="right"):
         """Truncate sequence to max_length along given direction ('left' or 'right')."""
+        if direction not in ("left", "right"):
+            raise ValueError("invalid truncation direction")
         if len(self._ids) <= max_length:
             return
 
+        cdef size_t start
         if direction == "left":
-            self._ids = self._ids[-max_length:]
-            self._tokens = self._tokens[-max_length:]
-            self._type_ids = self._type_ids[-max_length:]
-            self._attention_mask = self._attention_mask[-max_length:]
-            self._special_tokens_mask = self._special_tokens_mask[-max_length:]
-            self._offsets = self._offsets[-max_length:]
+            # A positive start avoids unsigned negation and the -0 slice.
+            start = len(self._ids) - max_length
+            self._ids = self._ids[start:]
+            self._tokens = self._tokens[start:]
+            self._type_ids = self._type_ids[start:]
+            self._attention_mask = self._attention_mask[start:]
+            self._special_tokens_mask = self._special_tokens_mask[start:]
+            self._offsets = self._offsets[start:]
         else:
             self._ids = self._ids[:max_length]
             self._tokens = self._tokens[:max_length]
@@ -50,6 +75,8 @@ cdef class Encoding:
 
     cpdef void pad(self, size_t length, uint32_t pad_id=0, str pad_token="<pad>", str direction="right"):
         """Pad sequence up to length with pad_id and zero attention mask."""
+        if direction not in ("left", "right"):
+            raise ValueError("invalid padding direction")
         cdef size_t curr_len = len(self._ids)
         if curr_len >= length:
             return
@@ -95,27 +122,27 @@ cdef class Encoding:
 
     @property
     def ids(self) -> list:
-        return self._ids
+        return list(self._ids)
 
     @property
     def tokens(self) -> list:
-        return self._tokens
+        return list(self._tokens)
 
     @property
     def type_ids(self) -> list:
-        return self._type_ids
+        return list(self._type_ids)
 
     @property
     def attention_mask(self) -> list:
-        return self._attention_mask
+        return list(self._attention_mask)
 
     @property
     def special_tokens_mask(self) -> list:
-        return self._special_tokens_mask
+        return list(self._special_tokens_mask)
 
     @property
     def offsets(self) -> list:
-        return self._offsets
+        return list(self._offsets)
 
     @property
     def raw_text(self) -> str:

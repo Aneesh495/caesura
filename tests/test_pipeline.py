@@ -114,3 +114,71 @@ def test_character_offsets_preserve_skipped_separators_and_special_tokens():
     assert encoding.ids == [97, 195, 169, 500, 98]
     assert [text[start:end] for start, end in encoding.offsets] == ["a", "é", "é", "<END>", "b"]
     assert encoding.special_tokens_mask == [0, 0, 0, 1, 0]
+
+
+def test_parallel_encoding_fields_and_direction_validation():
+    fields = {
+        "tokens": ["a", "b"],
+        "type_ids": [0, 0],
+        "attention_mask": [1, 1],
+        "special_tokens_mask": [0, 0],
+        "offsets": [(0, 1), (1, 2)],
+    }
+    for field in fields:
+        with pytest.raises(ValueError, match="length"):
+            Encoding([10, 20], **{field: fields[field][:1]})
+    enc = Encoding([10, 20], raw_text="ab", **fields)
+    for name in ("ids", "tokens", "type_ids", "attention_mask", "special_tokens_mask", "offsets"):
+        exposed = getattr(enc, name)
+        exposed.clear()
+        assert len(getattr(enc, name)) == 2
+    source = [[0, 1], [1, 2]]
+    nested = Encoding([10, 20], offsets=source, raw_text="ab")
+    source[0][0] = 99
+    assert nested.offsets == [(0, 1), (1, 2)]
+    for invalid in ([(-1, 1), (1, 2)], [(2, 1), (1, 2)], [(0.5, 1), (1, 2)]):
+        with pytest.raises((ValueError, TypeError, OverflowError)):
+            Encoding([10, 20], offsets=invalid)
+    for operation in (lambda: enc.pad(2, direction="bad"),
+                      lambda: enc.truncate(2, direction="bad")):
+        with pytest.raises(ValueError, match="direction"):
+            operation()
+    assert enc.ids == [10, 20]
+
+
+@pytest.mark.parametrize("direction", ["left", "right"])
+@pytest.mark.parametrize("limit", range(5))
+def test_encoding_truncation_preserves_parallel_fields_at_zero_and_boundaries(direction, limit):
+    enc = Encoding([10, 20, 30], tokens=["a", "b", "c"],
+                   type_ids=[0, 1, 2], attention_mask=[1, 0, 1],
+                   special_tokens_mask=[0, 1, 0], offsets=[(0, 1), (1, 2), (2, 3)],
+                   raw_text="abc")
+    before = {name: getattr(enc, name)[:] for name in
+              ("ids", "tokens", "type_ids", "attention_mask", "special_tokens_mask", "offsets")}
+    enc.truncate(limit, direction=direction)
+    start = max(0, 3 - limit) if direction == "left" else 0
+    stop = 3 if direction == "left" else limit
+    for name, rows in before.items():
+        assert getattr(enc, name) == rows[start:stop]
+    assert enc.raw_text == "abc"
+
+
+def test_batch_validates_inputs_before_mutation_and_preserves_unsigned_pad_ids():
+    a, b = Encoding([1, 2]), Encoding([3])
+    batch = BatchEncoding([a, b])
+    with pytest.raises(ValueError, match="direction"):
+        batch.pad(2, direction="bad")
+    with pytest.raises((ValueError, OverflowError)):
+        batch.pad(2, pad_id=-1)
+    assert a.ids == [1, 2] and b.ids == [3]
+    with pytest.raises((ValueError, TypeError)):
+        batch.pad(2.5)
+    with pytest.raises(TypeError):
+        BatchEncoding([a, "not an encoding"])
+    batch.encodings.clear()
+    assert len(batch) == 2
+    batch.pad(2, pad_id=2**32 - 1)
+    assert b.ids == [3, 2**32 - 1]
+    snapshot = batch.as_dict()
+    snapshot["input_ids"][0].clear()
+    assert a.ids == [1, 2]
