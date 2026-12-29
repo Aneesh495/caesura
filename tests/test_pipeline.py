@@ -184,6 +184,28 @@ def test_batch_validates_inputs_before_mutation_and_preserves_unsigned_pad_ids()
     assert a.ids == [1, 2]
 
 
+def test_normalization_alignment_expansion_contraction_and_composition():
+    from caesura.unicode import (
+        LowercaseNormalizer, NfcNormalizer, NfkdNormalizer,
+        StripAccentsNormalizer, MetaspaceNormalizer, SequenceNormalizer,
+    )
+    cases = [
+        (LowercaseNormalizer(), "İΣ", "i\u0307ς", [(0, 1), (0, 1), (1, 2)]),
+        (NfkdNormalizer(), "ﬁé", "fie\u0301", [(0, 1), (0, 1), (1, 2), (1, 2)]),
+        (NfcNormalizer(), "e\u0301 x", "é x", [(0, 2), (2, 3), (3, 4)]),
+        (NfcNormalizer(), "\u1100\u1161", "가", [(0, 2)]),
+        (NfcNormalizer(), "a\u0315\u0300", "à\u0315", [(0, 3), (1, 2)]),
+        (StripAccentsNormalizer(), "e\u0301x", "ex", [(0, 1), (2, 3)]),
+        (SequenceNormalizer([NfkdNormalizer(), StripAccentsNormalizer(), LowercaseNormalizer()]),
+         "Éﬃ", "effi", [(0, 1), (1, 2), (1, 2), (1, 2)]),
+        (MetaspaceNormalizer(replacement="::"), "a b", "::a::b",
+         [(0, 0), (0, 0), (0, 1), (1, 2), (1, 2), (2, 3)]),
+    ]
+    for norm, text, expected, offsets in cases:
+        assert norm.normalize_with_offsets(text) == (expected, offsets)
+        assert norm.normalize(text) == expected
+
+
 def test_tokenizer_offsets_remain_original_after_normalization_and_special_token():
     from caesura.unicode import LowercaseNormalizer, NfcNormalizer, NfkdNormalizer
     special = SpecialTokenRegistry()
@@ -205,3 +227,27 @@ def test_tokenizer_offsets_remain_original_after_normalization_and_special_token
         assert all(0 <= start <= end <= len(text) for start, end in offsets)
         for i, (start, end) in enumerate(offsets):
             assert enc.token_to_char(i) == (start, end)
+
+
+def test_custom_normalization_uses_conservative_source_hulls():
+    from caesura.unicode import Normalizer
+
+    class ReversingNormalizer(Normalizer):
+        def normalize(self, text):
+            return text[::-1]
+
+    norm = ReversingNormalizer()
+    assert norm.normalize_with_offsets("abc") == ("cba", [(0, 3)] * 3)
+    tokenizer = Tokenizer(model=BpeModel(vocab=create_byte_vocab()), normalizer=norm,
+                          pre_tokenizer=whitespace_pre_tokenizer())
+    result = tokenizer.encode("abc")
+    assert result.ids == [99, 98, 97]
+    assert result.offsets == [(0, 3)] * 3
+
+def test_alignment_empty_spans_use_boundary_without_wraparound():
+    from caesura.unicode.normalizer import project_span
+    from caesura.unicode import SequenceNormalizer, StripAccentsNormalizer, MetaspaceNormalizer
+    assert project_span([(0, 1), (1, 3)], 2, 2) == (3, 3)
+    assert project_span([], 0, 0) == (0, 0)
+    norm = SequenceNormalizer([StripAccentsNormalizer(), MetaspaceNormalizer(replacement="::")])
+    assert norm.normalize_with_offsets("\u0301") == ("::", [(0, 0), (0, 0)])

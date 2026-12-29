@@ -5,6 +5,7 @@ Master Tokenizer Orchestrator and Pipeline Integration
 
 from libc.stdint cimport uint32_t
 from caesura.unicode.normalizer cimport Normalizer
+from caesura.unicode.normalizer import project_span
 from caesura.regex.compiler cimport RegexPreTokenizer
 from caesura.vocab.special cimport SpecialTokenRegistry
 from caesura.pipeline.encoding cimport Encoding
@@ -50,6 +51,8 @@ cdef class Tokenizer:
         cdef size_t global_char_offset = 0
 
         cdef list pre_chunks
+        cdef list origins
+        cdef object mapped_span
         cdef str pc
         cdef size_t chunk_start, chunk_end
         cdef list piece_ids
@@ -69,8 +72,14 @@ cdef class Tokenizer:
             else:
                 chunk = content
                 # Step 2: Normalization
+                origins = None
                 if self._normalizer is not None:
-                    chunk = self._normalizer.normalize(chunk)
+                    chunk, origins = self._normalizer.normalize_with_offsets(chunk)
+                    if len(origins) != len(chunk):
+                        raise ValueError("normalizer alignment length mismatch")
+                    for mapped_span in origins:
+                        if not (0 <= mapped_span[0] <= mapped_span[1] <= len(content)):
+                            raise ValueError("normalizer alignment outside source")
 
                 # Step 3: Pre-tokenization
                 if self._pre_tokenizer is not None:
@@ -87,11 +96,12 @@ cdef class Tokenizer:
                     else:
                         piece_ids = []
 
+                    mapped_span = (chunk_start, chunk_end) if origins is None else project_span(origins, chunk_start, chunk_end)
                     for pid in piece_ids:
                         all_ids.append(pid)
                         tok_str = self._model.vocab.get_token(pid) if hasattr(self._model, "vocab") else str(pid)
                         all_tokens.append(tok_str if tok_str is not None else str(pid))
-                        all_offsets.append((global_char_offset + chunk_start, global_char_offset + chunk_end))
+                        all_offsets.append((global_char_offset + mapped_span[0], global_char_offset + mapped_span[1]))
                         all_special_mask.append(0)
 
                 # Advance through the source segment, including text the pre-tokenizer omitted.
