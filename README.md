@@ -14,7 +14,7 @@ A high-throughput subword tokenization, finite-state lexical analysis, and zero-
 
 ## Architectural Highlights
 
-- **Linear-Time Non-Backtracking DFA Scanning**: Compiles complex pre-tokenization regexes into flat Deterministic Finite Automata (DFA) transition matrices. Guaranteed $O(N)$ scanning with sub-nanosecond state transitions.
+- **Explicit DFA Scanning and Regex Fallback**: The native scanner operates on flat DFA transition matrices for explicit DFA pre-tokenizers. The general regex path uses Python's regex engine. Both expose character hulls through the tokenization pipeline; the runtime contract depends on the selected path.
 - **Robin Hood Flat Hash Map**: Custom C-level open-addressing hash table with backward-shift deletion and MurmurHash3 for composite 64-bit BPE pair keys.
 - **Doubly-Linked Token Node Reduction**: In-place pair reduction over contiguous C arrays without dynamic heap allocations or array copying during merge cycles.
 - **Double-Array Trie (DAT)**: Compact static prefix trees stored in twin contiguous integer arrays (`base` and `check`), eliminating pointer indirection and maximizing CPU L1/L2 cache locality.
@@ -31,7 +31,7 @@ A high-throughput subword tokenization, finite-state lexical analysis, and zero-
 ```mermaid
 flowchart TD
     RawText["Raw Text Input (UTF-8)"] --> Norm["Normalization Engine (NFC / NFKD / Lowercase)"]
-    Norm --> PreTok["Pre-Tokenizer (DFA Lexical Scanner)"]
+    Norm --> PreTok["Pre-Tokenizer (Explicit DFA / Regex)"]
     PreTok --> Subwords["Subword Model (BPE / WordPiece / Unigram)"]
     Subwords --> SpecTok["Special Token Merger (Aho-Corasick Automaton)"]
     SpecTok --> Enc["Encoding Container (IDs, Tokens, Offsets, Masks)"]
@@ -102,7 +102,7 @@ tokenizer = Tokenizer(
     special_tokens=spec,
 )
 
-# 4. Zero-copy encoding with character offsets
+# 4. Encode with original-source character offsets
 prompt = "<|start|>the quick brown fox<|end|>"
 encoding = tokenizer.encode(prompt)
 
@@ -153,6 +153,7 @@ Detailed architectural specifications and algorithmic proofs are available in `d
 - [DFA Lexical Specification](docs/dfa_spec.md): Finite-state automaton compilation and non-backtracking execution semantics.
 - [Binary Format Specification](docs/binary_format.md): 64-byte binary header, payload alignment, and zero-copy mmap.
 - [API Reference Manual](docs/api_reference.md): Complete Python and Cython API documentation for all public interfaces.
+- [Encoding alignment contract](docs/encoding-alignment.md): Source-character hulls, Unicode normalization, explicit DFA byte spans and independently installed-wheel acceptance.
 
 ---
 
