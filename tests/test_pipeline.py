@@ -251,3 +251,28 @@ def test_alignment_empty_spans_use_boundary_without_wraparound():
     assert project_span([], 0, 0) == (0, 0)
     norm = SequenceNormalizer([StripAccentsNormalizer(), MetaspaceNormalizer(replacement="::")])
     assert norm.normalize_with_offsets("\u0301") == ("::", [(0, 0), (0, 0)])
+
+def test_sequence_reuses_repeated_conservative_hull():
+    import caesura.unicode.normalizer as native
+    from caesura.unicode import Normalizer, LowercaseNormalizer, SequenceNormalizer
+
+    class Reverse(Normalizer):
+        def normalize(self, text):
+            return text[::-1]
+
+    project = native.project_span
+    wide = []
+    def measured(origins, start, end):
+        if end - start > 1:
+            wide.append((start, end))
+        return project(origins, start, end)
+
+    text = "aB" * 500
+    try:
+        native.project_span = measured
+        value, spans = SequenceNormalizer([LowercaseNormalizer(), Reverse()]).normalize_with_offsets(text)
+    finally:
+        native.project_span = project
+    assert value == text.lower()[::-1]
+    assert spans == [(0, len(text))] * len(text)
+    assert wide == [(0, len(text))], len(wide)

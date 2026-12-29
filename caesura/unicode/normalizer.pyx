@@ -204,7 +204,19 @@ cdef class SequenceNormalizer(Normalizer):
             normalized, local = norm.normalize_with_offsets(current)
             if len(local) != len(normalized):
                 raise ValueError("normalizer alignment length mismatch")
-            origins = [project_span(origins, a, b) for a, b in local]
+            # Unknown custom stages can conservatively attribute every
+            # output character to the same wide input hull. Project such a
+            # range once; repeated whole-input scans would be quadratic.
+            projected, wide_hulls = [], {}
+            for a, b in local:
+                if b - a > 1:
+                    key = (a, b)
+                    if key not in wide_hulls:
+                        wide_hulls[key] = project_span(origins, a, b)
+                    projected.append(wide_hulls[key])
+                else:
+                    projected.append(project_span(origins, a, b))
+            origins = projected
             current = normalized
         return current, origins
 
