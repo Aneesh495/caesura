@@ -142,3 +142,68 @@ def test_unreachable_unigram_lattice_never_returns_negative_offsets(score, unkno
         with pytest.raises(ValueError, match="no reachable segmentation"):
             model.encode_with_offsets(text)
     assert model.encode_with_offsets("") == []
+
+
+def test_unigram_sparse_candidate_lengths_match_literal_offsets():
+    """Independent literal DP preserves tie ordering, Unicode, and mutation."""
+    import random
+
+    rng = random.Random(551)
+    alphabet = "abzé🦊"
+
+    def literal(text, entries, scores):
+        best = [-float("inf")] * (len(text) + 1)
+        parent = [None] * (len(text) + 1)
+        best[0] = 0.
+        longest = max(map(len, entries), default=0)
+        for i in range(len(text)):
+            if best[i] == -float("inf"):
+                continue
+            for stop in range(i + 1, min(len(text), i + longest) + 1):
+                ident = entries.get(text[i:stop])
+                if ident is not None:
+                    value = best[i] + scores.get(ident, -7.)
+                    if value > best[stop]:
+                        best[stop] = value
+                        parent[stop] = (ident, i, stop)
+            if text[i] not in entries:
+                value = best[i] - 7.
+                if value > best[i + 1]:
+                    best[i + 1] = value
+                    parent[i + 1] = (0, i, i + 1)
+        result = []
+        stop = len(text)
+        while stop:
+            entry = parent[stop]
+            result.append(entry)
+            stop = entry[1]
+        return list(reversed(result))
+
+    for _ in range(256):
+        entries = {"<unk>": 0}
+        scores = {0: -7.}
+        for ident in range(1, 13):
+            token = "".join(rng.choice(alphabet) for _ in range(rng.randrange(1, 18)))
+            if token not in entries:
+                entries[token] = ident
+                scores[ident] = -float(rng.randrange(7))
+        vocab = Vocabulary(entries)
+        model = UnigramModel(vocab, scores=scores, unk_score=-7.)
+        for _ in range(2):
+            text = "".join(rng.choice(alphabet) for _ in range(rng.randrange(1, 47)))
+            assert model.encode_with_offsets(text) == literal(text, entries, scores)
+        for token in ("q" * 96, "🦊a" * 23, "é"):
+            if token not in entries:
+                ident = max(entries.values()) + 1
+                vocab.add_token(token, ident)
+                entries[token] = ident
+                scores[ident] = -0.25
+                model.scores[ident] = -0.25
+            text = "abz" + token + "é🦊"
+            assert model.encode_with_offsets(text) == literal(text, entries, scores)
+
+    vocab = Vocabulary({"<unk>": 0, "a": 1, "b": 2, "q" * 96: 3})
+    scores = {0: -7., 1: -1., 2: -1., 3: -1.}
+    model = UnigramModel(vocab, scores=scores, unk_score=-7.)
+    text = "abzé" * 128
+    assert model.encode_with_offsets(text) == literal(text, vocab.to_dict(), scores)
