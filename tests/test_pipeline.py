@@ -182,3 +182,26 @@ def test_batch_validates_inputs_before_mutation_and_preserves_unsigned_pad_ids()
     snapshot = batch.as_dict()
     snapshot["input_ids"][0].clear()
     assert a.ids == [1, 2]
+
+
+def test_tokenizer_offsets_remain_original_after_normalization_and_special_token():
+    from caesura.unicode import LowercaseNormalizer, NfcNormalizer, NfkdNormalizer
+    special = SpecialTokenRegistry()
+    special.register("<END>", 500, role="eos")
+    cases = [
+        (NfkdNormalizer(), "ﬁ x<END>y", [102, 105, 120, 500, 121],
+         [(0, 1), (0, 1), (2, 3), (3, 8), (8, 9)]),
+        (NfcNormalizer(), "e\u0301 x", [195, 169, 120], [(0, 2), (0, 2), (3, 4)]),
+        (LowercaseNormalizer(), "İ x", [105, 204, 135, 120], [(0, 1), (0, 1), (0, 1), (2, 3)]),
+    ]
+    for norm, text, ids, offsets in cases:
+        tokenizer = Tokenizer(model=BpeModel(vocab=create_byte_vocab()),
+                              normalizer=norm, pre_tokenizer=whitespace_pre_tokenizer(),
+                              special_tokens=special)
+        enc = tokenizer.encode(text)
+        assert enc.ids == ids
+        assert enc.offsets == offsets
+        assert enc.raw_text == text
+        assert all(0 <= start <= end <= len(text) for start, end in offsets)
+        for i, (start, end) in enumerate(offsets):
+            assert enc.token_to_char(i) == (start, end)
