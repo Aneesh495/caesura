@@ -182,3 +182,97 @@ def test_batch_validates_inputs_before_mutation_and_preserves_unsigned_pad_ids()
     snapshot = batch.as_dict()
     snapshot["input_ids"][0].clear()
     assert a.ids == [1, 2]
+
+
+def test_normalization_alignment_expansion_contraction_and_composition():
+    from caesura.unicode import (
+        LowercaseNormalizer, NfcNormalizer, NfkdNormalizer,
+        StripAccentsNormalizer, MetaspaceNormalizer, SequenceNormalizer,
+    )
+    cases = [
+        (LowercaseNormalizer(), "İΣ", "i\u0307ς", [(0, 1), (0, 1), (1, 2)]),
+        (NfkdNormalizer(), "ﬁé", "fie\u0301", [(0, 1), (0, 1), (1, 2), (1, 2)]),
+        (NfcNormalizer(), "e\u0301 x", "é x", [(0, 2), (2, 3), (3, 4)]),
+        (NfcNormalizer(), "\u1100\u1161", "가", [(0, 2)]),
+        (NfcNormalizer(), "a\u0315\u0300", "à\u0315", [(0, 3), (1, 2)]),
+        (StripAccentsNormalizer(), "e\u0301x", "ex", [(0, 1), (2, 3)]),
+        (SequenceNormalizer([NfkdNormalizer(), StripAccentsNormalizer(), LowercaseNormalizer()]),
+         "Éﬃ", "effi", [(0, 1), (1, 2), (1, 2), (1, 2)]),
+        (MetaspaceNormalizer(replacement="::"), "a b", "::a::b",
+         [(0, 0), (0, 0), (0, 1), (1, 2), (1, 2), (2, 3)]),
+    ]
+    for norm, text, expected, offsets in cases:
+        assert norm.normalize_with_offsets(text) == (expected, offsets)
+        assert norm.normalize(text) == expected
+
+
+def test_tokenizer_offsets_remain_original_after_normalization_and_special_token():
+    from caesura.unicode import LowercaseNormalizer, NfcNormalizer, NfkdNormalizer
+    special = SpecialTokenRegistry()
+    special.register("<END>", 500, role="eos")
+    cases = [
+        (NfkdNormalizer(), "ﬁ x<END>y", [102, 105, 120, 500, 121],
+         [(0, 1), (0, 1), (2, 3), (3, 8), (8, 9)]),
+        (NfcNormalizer(), "e\u0301 x", [195, 169, 120], [(0, 2), (0, 2), (3, 4)]),
+        (LowercaseNormalizer(), "İ x", [105, 204, 135, 120], [(0, 1), (0, 1), (0, 1), (2, 3)]),
+    ]
+    for norm, text, ids, offsets in cases:
+        tokenizer = Tokenizer(model=BpeModel(vocab=create_byte_vocab()),
+                              normalizer=norm, pre_tokenizer=whitespace_pre_tokenizer(),
+                              special_tokens=special)
+        enc = tokenizer.encode(text)
+        assert enc.ids == ids
+        assert enc.offsets == offsets
+        assert enc.raw_text == text
+        assert all(0 <= start <= end <= len(text) for start, end in offsets)
+        for i, (start, end) in enumerate(offsets):
+            assert enc.token_to_char(i) == (start, end)
+
+
+def test_custom_normalization_uses_conservative_source_hulls():
+    from caesura.unicode import Normalizer
+
+    class ReversingNormalizer(Normalizer):
+        def normalize(self, text):
+            return text[::-1]
+
+    norm = ReversingNormalizer()
+    assert norm.normalize_with_offsets("abc") == ("cba", [(0, 3)] * 3)
+    tokenizer = Tokenizer(model=BpeModel(vocab=create_byte_vocab()), normalizer=norm,
+                          pre_tokenizer=whitespace_pre_tokenizer())
+    result = tokenizer.encode("abc")
+    assert result.ids == [99, 98, 97]
+    assert result.offsets == [(0, 3)] * 3
+
+def test_alignment_empty_spans_use_boundary_without_wraparound():
+    from caesura.unicode.normalizer import project_span
+    from caesura.unicode import SequenceNormalizer, StripAccentsNormalizer, MetaspaceNormalizer
+    assert project_span([(0, 1), (1, 3)], 2, 2) == (3, 3)
+    assert project_span([], 0, 0) == (0, 0)
+    norm = SequenceNormalizer([StripAccentsNormalizer(), MetaspaceNormalizer(replacement="::")])
+    assert norm.normalize_with_offsets("\u0301") == ("::", [(0, 0), (0, 0)])
+
+def test_sequence_reuses_repeated_conservative_hull():
+    import caesura.unicode.normalizer as native
+    from caesura.unicode import Normalizer, LowercaseNormalizer, SequenceNormalizer
+
+    class Reverse(Normalizer):
+        def normalize(self, text):
+            return text[::-1]
+
+    project = native.project_span
+    wide = []
+    def measured(origins, start, end):
+        if end - start > 1:
+            wide.append((start, end))
+        return project(origins, start, end)
+
+    text = "aB" * 500
+    try:
+        native.project_span = measured
+        value, spans = SequenceNormalizer([LowercaseNormalizer(), Reverse()]).normalize_with_offsets(text)
+    finally:
+        native.project_span = project
+    assert value == text.lower()[::-1]
+    assert spans == [(0, len(text))] * len(text)
+    assert wide == [(0, len(text))], len(wide)
