@@ -373,3 +373,17 @@ def test_seeded_joint_marginals_with_parallel_signed_edges():
             assert row[:4] == (a,b,count,optimum)
             assert row[4] == (count*len(paths)-sum(a in p for _,p in paths)*sum(b in p for _,p in paths) if paths else None)
             assert row[5] == (optimum*len(best)-sum(a in p for _,p in best)*sum(b in p for _,p in best) if best else None)
+
+
+def test_empty_lattice_receipt_fields_are_arrays_not_objects():
+    import json
+    for vertices, edges, fields in [(2, [], ("ranked", "edge_counts")),
+                                    (1, [], ("edge_counts",))]:
+        encoded = encode_lattice_certificate(vertices, edges, 1)
+        assert replay_lattice_certificate(encoded) is not None
+        for field in fields:
+            for replacement in ({}, "", None):
+                document = json.loads(encoded)
+                document["report"][field] = replacement
+                modified = json.dumps(document, sort_keys=True, separators=(",", ":")).encode("ascii")
+                assert replay_lattice_certificate(modified) is None, (vertices, field, replacement)
