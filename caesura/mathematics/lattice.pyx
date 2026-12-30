@@ -301,6 +301,10 @@ def replay_lattice_certificate(data):
         if type(report) is not dict or set(report) != {"vertices", "path_count", "minimum_cost",
                                                        "optimal_count", "ranked", "edge_counts"}:
             return None
+        # Empty arrays carry a distinct mathematical schema. Do not coerce
+        # an unrelated empty collection into an empty ranked path/edge table.
+        if type(report["ranked"]) is not list or type(report["edge_counts"]) is not list:
+            return None
         report = dict(report)
         report["ranked"] = tuple((item[0], tuple(item[1])) for item in report["ranked"]
                                  if type(item) is list and len(item) == 2 and type(item[1]) is list)
