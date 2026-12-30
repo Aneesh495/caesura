@@ -43,10 +43,12 @@ cdef class Utf8Scanner:
 
     def next_codepoint(self):
         cdef uint32_t cp
+        # U+0000 is a valid character, including at the end of a stream.
+        # Test exhaustion before advancing rather than interpreting zero as EOF.
+        if not self.has_more():
+            return None
         with nogil:
             cp = self.c_next()
-        if cp == 0 and not self.has_more():
-            return None
         return cp
 
     def has_more(self) -> bool:

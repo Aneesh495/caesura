@@ -91,3 +91,16 @@ def test_normalizers():
 
     seq = SequenceNormalizer([lower, strip_acc])
     assert seq.normalize("PRÉCIS") == "precis"
+
+
+@pytest.mark.parametrize("text", ["\0", "A\0", "\0A\0", "é🚀\0\0"])
+def test_utf8_scanner_distinguishes_terminal_nul_from_end_of_input(text):
+    raw = text.encode("utf-8")
+    scanner = Utf8Scanner(raw)
+    values = []
+    while scanner.has_more():
+        values.append(scanner.next_codepoint())
+    assert values == list(map(ord, text))
+    assert scanner.position == len(raw)
+    assert scanner.next_codepoint() is None
+    assert scanner.next_codepoint() is None
