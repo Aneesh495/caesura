@@ -92,7 +92,7 @@ jobs:
           assert lattice.analyze_lattice(1, [], 1)["ranked"] == ((0, ()),)
           PY
           "${RUNNER_TEMP}/isolated-env/bin/python" -m pytest test_installed_lattice.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: finite-lattice-mathematical-source
           path: ${{ runner.temp }}/lattice-study.tar.gz
